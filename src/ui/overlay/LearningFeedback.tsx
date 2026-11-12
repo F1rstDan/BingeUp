@@ -325,6 +325,7 @@ export function LearningFeedback({
           </div>
           <div className="bingeup-learning-feedback__content">
             <WordSummary
+              key={result.reviewLogId}
               ownerId={ownerId}
               data={{
                 word: explanation.word,
@@ -334,10 +335,15 @@ export function LearningFeedback({
                 exampleSentence: explanation.exampleSentence,
                 exampleTranslation: explanation.exampleTranslation,
                 secondaryMeanings: explanation.secondaryMeanings,
+                definitionEn: explanation.definitionEn,
+                definitionTranslationZh: explanation.definitionTranslationZh,
+                collocations: explanation.collocations,
+                usageTipZh: explanation.usageTipZh,
               }}
               wordClassName="bingeup-learning-feedback__word"
               disabled={actionsLocked || exiting}
               showExample={false}
+              showExampleInDetails
             />
             {hasSubmittedAnswer && (
               <div className="bingeup-learning-feedback__submitted-answer">

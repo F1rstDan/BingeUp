@@ -1,11 +1,16 @@
 import type {
   MultipleChoiceQuestion,
   QuestionExplanation,
+  SenseQuestionPlan,
   SpellingQuestion,
-  WordQuestionPlan,
   WordRecord,
 } from '@/types';
-import { contextPrompt, primaryMeaning, primaryPartOfSpeech } from '@/learning/content-hash';
+import {
+  contextPrompt,
+  primaryMeaning,
+  primaryPartOfSpeech,
+  senseExampleFor,
+} from '@/learning/content-hash';
 
 /** 内容包无法为到期卡提供可用题组时抛出；调用方必须恢复视频并显示错误。 */
 export class ContentUnavailableError extends Error {
@@ -33,15 +38,54 @@ function shuffle<T>(items: T[], random: () => number): T[] {
   return result;
 }
 
-function explanationFor(word: WordRecord): QuestionExplanation {
+interface ResolvedSense {
+  partOfSpeech: string;
+  meaningZh: string;
+  exampleSentence?: string;
+  exampleTranslation?: string;
+  surfaceFormInExample?: string;
+  definitionEn?: string;
+  definitionTranslationZh?: string;
+  collocations?: { en: string; zh: string }[];
+  usageTipZh?: string;
+}
+
+function senseAt(word: WordRecord, senseIndex: number): ResolvedSense {
+  if (senseIndex === 0) {
+    return {
+      partOfSpeech: primaryPartOfSpeech(word, 0),
+      meaningZh: primaryMeaning(word, 0),
+      exampleSentence: word.exampleSentence,
+      exampleTranslation: word.exampleTranslation,
+      surfaceFormInExample: word.surfaceFormInExample,
+      definitionEn: word.definitionEn,
+      definitionTranslationZh: word.definitionTranslationZh,
+      collocations: word.collocations,
+      usageTipZh: word.usageTipZh,
+    };
+  }
+
+  const sense = word.additionalPrimarySenses?.[senseIndex - 1];
+  if (!sense) {
+    throw new ContentUnavailableError(word.id, `缺少第 ${senseIndex + 1} 个主释义`);
+  }
+  return sense;
+}
+
+function explanationFor(word: WordRecord, senseIndex: number): QuestionExplanation {
+  const sense = senseAt(word, senseIndex);
   return {
     word: word.word,
     phonetic: word.phonetic,
-    partOfSpeech: [...word.partOfSpeech],
-    meanings: [...word.coreMeaningZh],
+    partOfSpeech: [sense.partOfSpeech],
+    meanings: [sense.meaningZh],
+    definitionEn: sense.definitionEn,
+    definitionTranslationZh: sense.definitionTranslationZh,
+    collocations: sense.collocations?.map((item) => ({ ...item })),
+    usageTipZh: sense.usageTipZh,
     secondaryMeanings: word.secondaryMeanings?.map((item) => ({ ...item })),
-    exampleSentence: word.exampleSentence,
-    exampleTranslation: word.exampleTranslation,
+    exampleSentence: sense.exampleSentence,
+    exampleTranslation: sense.exampleTranslation,
   };
 }
 
@@ -54,75 +98,83 @@ function requireWord(id: string, wordsById: Map<string, WordRecord>): WordRecord
 function buildChoice(
   type: 'en-to-zh' | 'zh-to-en',
   target: WordRecord,
-  plan: WordQuestionPlan,
+  plan: SenseQuestionPlan,
   wordsById: Map<string, WordRecord>,
   cardId: string,
   random: () => number,
+  senseIndex: number,
 ): MultipleChoiceQuestion {
   const set = type === 'en-to-zh' ? plan.enToZh : plan.zhToEn;
   if (!set) throw new ContentUnavailableError(target.id, `缺少 ${type} 题组`);
   const distractors = set.distractors.map((id) => requireWord(id, wordsById));
-  const correctAnswer = type === 'en-to-zh' ? primaryMeaning(target) : target.word;
+  const meaning = primaryMeaning(target, senseIndex);
+  const correctAnswer = type === 'en-to-zh' ? meaning : target.word;
   const options = shuffle(
     [
       correctAnswer,
       ...(type === 'en-to-zh'
-        ? distractors.map(primaryMeaning)
+        ? distractors.map((word) => primaryMeaning(word))
         : distractors.map((word) => word.word)),
     ],
     random,
   );
+  const senseExample = type === 'en-to-zh' ? senseExampleFor(target, senseIndex) : undefined;
   return {
     id: crypto.randomUUID(),
     type,
     cardId,
     wordId: target.id,
-    prompt: type === 'en-to-zh' ? target.word : primaryMeaning(target),
+    prompt: type === 'en-to-zh' ? target.word : meaning,
+    ...(senseExample === undefined ? {} : { senseExample }),
     options,
     correctIndex: options.indexOf(correctAnswer),
-    explanation: explanationFor(target),
+    explanation: explanationFor(target, senseIndex),
   };
 }
 
 export function generatePlannedEnToZh(
   target: WordRecord,
-  plan: WordQuestionPlan,
+  plan: SenseQuestionPlan,
   wordsById: Map<string, WordRecord>,
   cardId: string,
   random: () => number = Math.random,
+  senseIndex = 0,
 ): MultipleChoiceQuestion {
-  return buildChoice('en-to-zh', target, plan, wordsById, cardId, random);
+  return buildChoice('en-to-zh', target, plan, wordsById, cardId, random, senseIndex);
 }
 
 export function generatePlannedZhToEn(
   target: WordRecord,
-  plan: WordQuestionPlan,
+  plan: SenseQuestionPlan,
   wordsById: Map<string, WordRecord>,
   cardId: string,
   random: () => number = Math.random,
+  senseIndex = 0,
 ): MultipleChoiceQuestion {
-  return buildChoice('zh-to-en', target, plan, wordsById, cardId, random);
+  return buildChoice('zh-to-en', target, plan, wordsById, cardId, random, senseIndex);
 }
 
 export function generatePlannedContextChoice(
   target: WordRecord,
-  plan: WordQuestionPlan,
+  plan: SenseQuestionPlan,
   wordsById: Map<string, WordRecord>,
   cardId: string,
   random: () => number = Math.random,
+  senseIndex = 0,
 ): MultipleChoiceQuestion {
-  if (!plan.contextChoice) throw new ContentUnavailableError(target.id, '缺少语境题组');
-  const prompt = contextPrompt(target);
+  const contextPlan = plan.contextChoice;
+  if (!contextPlan) throw new ContentUnavailableError(target.id, '缺少语境题组');
+  const prompt = contextPrompt(target, senseIndex);
   if (!prompt || !prompt.includes('____')) {
     throw new ContentUnavailableError(target.id, '语境题原文不可用');
   }
-  const correctAnswer = target.surfaceFormInExample;
+  const correctAnswer = senseAt(target, senseIndex).surfaceFormInExample;
   if (!correctAnswer) throw new ContentUnavailableError(target.id, '语境题缺少目标表层词形');
-  for (const distractor of plan.contextChoice.distractors) {
+  for (const distractor of contextPlan.distractors) {
     requireWord(distractor.wordId, wordsById);
   }
   const options = shuffle(
-    [correctAnswer, ...plan.contextChoice.distractors.map((item) => item.surfaceForm)],
+    [correctAnswer, ...contextPlan.distractors.map((item) => item.surfaceForm)],
     random,
   );
   return {
@@ -131,16 +183,20 @@ export function generatePlannedContextChoice(
     cardId,
     wordId: target.id,
     prompt,
+    ...(contextPlan.translationHint === undefined
+      ? {}
+      : { contextTranslationHint: contextPlan.translationHint }),
     options,
     correctIndex: options.indexOf(correctAnswer),
-    explanation: explanationFor(target),
+    explanation: explanationFor(target, senseIndex),
   };
 }
 
 export function generatePlannedSpelling(
   target: WordRecord,
-  plan: WordQuestionPlan,
+  plan: SenseQuestionPlan,
   cardId: string,
+  senseIndex = 0,
 ): SpellingQuestion {
   if (!plan.spelling) throw new ContentUnavailableError(target.id, '缺少拼写计划');
   const length = [...target.word].length;
@@ -150,14 +206,14 @@ export function generatePlannedSpelling(
     type: 'spelling',
     cardId,
     wordId: target.id,
-    prompt: primaryMeaning(target),
+    prompt: primaryMeaning(target, senseIndex),
     correctAnswer: target.word,
     hint: {
-      partOfSpeech: primaryPartOfSpeech(target),
-      exampleSentence: contextPrompt(target),
+      partOfSpeech: primaryPartOfSpeech(target, senseIndex),
+      exampleSentence: contextPrompt(target, senseIndex),
       prefix,
       letterCount: length,
     },
-    explanation: explanationFor(target),
+    explanation: explanationFor(target, senseIndex),
   };
 }

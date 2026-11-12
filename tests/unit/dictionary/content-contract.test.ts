@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import type { DictionaryContentManifest, WordQuestionPlan } from '@/types';
+import type { DictionaryContentManifest, PrimarySense, WordQuestionPlan } from '@/types';
 import {
   CONTENT_FILE_NAMES,
+  computeQuestionPlanHashes,
   validateBuiltInWordRecord,
   validateContentPackage,
   validateQuestionPlan,
 } from '@/dictionary/content-contract';
 import { PACKAGE_DECKS, PACKAGE_WORDS, buildPackageTexts } from '../../helpers/content-package';
+
+const figurativeReservoir: PrimarySense = {
+  partOfSpeech: 'n.',
+  meaningZh: '储备',
+  exampleSentence: 'She drew on her reservoir of patience.',
+  exampleTranslation: '她用上了平时积蓄的耐心。',
+  surfaceFormInExample: 'reservoir',
+};
 
 async function buildPackage() {
   const { manifest, questions } = await buildPackageTexts();
@@ -77,6 +86,33 @@ describe('正式内置词条契约', () => {
       }),
     ).toEqual(expect.arrayContaining([expect.stringContaining('其他义项重复')]));
   });
+
+  it('先收录三个主释义，再把独立的额外含义放入补充义项', () => {
+    const original = PACKAGE_WORDS[0]!;
+    const multiSense = { ...original, additionalPrimarySenses: [figurativeReservoir] };
+    const extra = { partOfSpeech: 'n.', meaningZh: '蓄液槽' };
+    expect(validateBuiltInWordRecord(multiSense)).toEqual([]);
+    expect(validateBuiltInWordRecord({ ...multiSense, secondaryMeanings: [extra] })).toContain(
+      '只有三个主释义的词条可添加补充义项',
+    );
+    const threeSenses = {
+      ...multiSense,
+      additionalPrimarySenses: [
+        figurativeReservoir,
+        {
+          partOfSpeech: 'n.',
+          meaningZh: '病原储存宿主',
+          exampleSentence: 'Wild rodents can act as a reservoir for the virus.',
+          exampleTranslation: '野生啮齿动物可能是这种病毒的储存宿主。',
+          surfaceFormInExample: 'reservoir',
+        },
+      ],
+    };
+    expect(validateBuiltInWordRecord({ ...threeSenses, secondaryMeanings: [extra] })).toEqual([]);
+    expect(
+      validateBuiltInWordRecord({ ...threeSenses, secondaryMeanings: [figurativeReservoir] }),
+    ).toContain('其他义项与主释义重复：储备');
+  });
 });
 
 describe('固定题组', () => {
@@ -114,6 +150,53 @@ describe('固定题组', () => {
         expect.stringContaining('引用不存在的单词'),
       ]),
     );
+  });
+
+  it('要求每个主释义的固定题组，并将哈希绑定到该义项的例句', async () => {
+    const { questions } = await buildPackage();
+    const target = {
+      ...PACKAGE_WORDS[0]!,
+      additionalPrimarySenses: [figurativeReservoir],
+    };
+    const byId = new Map(PACKAGE_WORDS.map((word) => [word.id, word]));
+    byId.set(target.id, target);
+    const plan = { ...questions[0]!, zhToEn: null, contextChoice: null, spelling: null };
+    const first = await computeQuestionPlanHashes(target, plan, byId);
+    const second = await computeQuestionPlanHashes(target, plan, byId, 1);
+    plan.enToZh = { ...plan.enToZh, checkedContentHash: first.enToZh };
+    expect(await validateQuestionPlan(target, plan, byId)).toContain(
+      '每个主释义必须有一组固定题组',
+    );
+    plan.additionalSensePlans = [
+      {
+        enToZh: { ...plan.enToZh, checkedContentHash: second.enToZh },
+        zhToEn: null,
+        contextChoice: null,
+        spelling: null,
+      },
+    ];
+    expect(await validateQuestionPlan(target, plan, byId)).toEqual([]);
+    plan.additionalSensePlans[0]!.enToZh.checkedContentHash = first.enToZh;
+    expect(await validateQuestionPlan(target, plan, byId)).toContain(
+      '主释义 2：enToZh 检查哈希失效',
+    );
+  });
+
+  it('拒绝泄露主释义的中文提示，且修改提示会使语境题哈希失效', async () => {
+    const { questions } = await buildPackage();
+    const target = PACKAGE_WORDS[0]!;
+    const byId = new Map(PACKAGE_WORDS.map((word) => [word.id, word]));
+    const plan = { ...questions[0]! };
+    plan.contextChoice = { ...plan.contextChoice!, translationHint: '这座水库为____供水。' };
+    expect(await validateQuestionPlan(target, plan, byId)).toContain(
+      'contextChoice.translationHint 不能含目标词形或主释义',
+    );
+    plan.contextChoice.translationHint = '这座____为小镇供水。';
+    expect(await validateQuestionPlan(target, plan, byId)).toContain('contextChoice 检查哈希失效');
+    plan.contextChoice.checkedContentHash = (
+      await computeQuestionPlanHashes(target, plan, byId)
+    ).contextChoice!;
+    expect(await validateQuestionPlan(target, plan, byId)).toEqual([]);
   });
 });
 

@@ -2,25 +2,25 @@
   "schemaVersion": 1,
   "contentContractVersion": "learning-content-v1",
   "dictionaryVersion": "1",
-  "generatedAt": "2026-10-27T10:29:17.251Z",
+  "generatedAt": "2026-11-12T21:07:08.840Z",
   "datasetId": "bingeup-built-in",
   "questionTemplateVersion": "fixed-question-v1",
   "files": {
     "words": {
-      "sha256": "eab481c1a2676f351a97b7c836cfb2d4e70fd058a0b45fb487c99412be3c90b4",
-      "bytes": 3235784
+      "sha256": "9999d3215e57ac296266f1e74f71e989f8222c7a20955fea2e9d9cc691cb9664",
+      "bytes": 4428355
     },
     "decks": {
-      "sha256": "eb3ab867c67c1957728b259b872006328df0cbaaaa87e85bc9dfcdcfb46a5900",
-      "bytes": 397273
+      "sha256": "2bcee558c032cdfa1edfe3d69e8c6d709727b62366e73bac1d282e1d96bab6f3",
+      "bytes": 457156
     },
     "questions": {
-      "sha256": "d79baa93cc162c7334d499f7d2bfb7d34d3e2e8dd17361bba9b06706a87e17ec",
-      "bytes": 2776704
+      "sha256": "51b9fef67c1f7f5015c4eeb3977bca44daaccef6afa389fb59da2299e691b63b",
+      "bytes": 4351746
     },
     "sourceMetadata": {
-      "sha256": "32330be1e068486cd40dbb22dde8ae9381af5faa2a96cd3b0ec52587c74ffc0d",
-      "bytes": 535
+      "sha256": "7923594805aaae5884aa4e2bcdc84053984bbeb5af6d1e2418a4fed49a83174c",
+      "bytes": 920
     },
     "license": {
       "sha256": "d5784bfbc25d191cb543546fe7aa1e4b135b3bb45e85048aaa549984759bcbbc",
@@ -28,9 +28,9 @@
     }
   },
   "counts": {
-    "effectiveWords": 5374,
+    "effectiveWords": 6176,
     "decks": 3,
-    "questionPlans": 5374
+    "questionPlans": 6176
   },
   "source": {
     "content": "bingeup-dictionary",

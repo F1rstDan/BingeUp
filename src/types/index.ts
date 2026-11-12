@@ -159,16 +159,35 @@ export interface SecondaryMeaning {
   meaningZh: string;
 }
 
-export interface WordRecord {
+/** 按需提供的词条详情，不用作答题提示。 */
+export interface SenseDetails {
+  definitionEn?: string;
+  definitionTranslationZh?: string;
+  collocations?: { en: string; zh: string }[];
+  usageTipZh?: string;
+}
+
+/** 可出题的主释义。例句、译文和句中词形均对应此义项。 */
+export interface PrimarySense extends SenseDetails {
+  partOfSpeech: string;
+  meaningZh: string;
+  exampleSentence: string;
+  exampleTranslation: string;
+  surfaceFormInExample: string;
+}
+
+export interface WordRecord extends SenseDetails {
   id: string;
   /** 词形（lemma）。 */
   word: string;
   lemma: string;
   phonetic?: string;
-  /** 词性列表，至少一项。 */
+  /** 首个主释义的词性。正式词条仅一项。 */
   partOfSpeech: string[];
-  /** 核心中文释义，至少一项。 */
+  /** 首个主释义的中文释义。正式词条仅一项。 */
   coreMeaningZh: string[];
+  /** 第 2、3 个可出题的主释义。顺序与固定题组一致。 */
+  additionalPrimarySenses?: PrimarySense[];
   /**
    * 其他常见义项（0–2 项），只用于详情展示。
    * 正式内置词条每项必须带词性，且不与主释义或彼此重复。
@@ -205,20 +224,30 @@ export interface CheckedDistractorSet<T> {
   checkedContentHash: string;
 }
 
-/** 单个单词的固定题组计划。 */
-export interface WordQuestionPlan {
-  wordId: string;
+/** 单个主释义的固定题组。 */
+export interface SenseQuestionPlan {
   /** 英文选中文必填；干扰项保存单词 ID。 */
   enToZh: CheckedDistractorSet<string>;
   /** 中文选英文；无法消歧时为 null。 */
   zhToEn: CheckedDistractorSet<string> | null;
   /** 语境选择；无法保证唯一合理答案时为 null。 */
-  contextChoice: CheckedDistractorSet<ContextChoiceDistractor> | null;
+  contextChoice:
+    | (CheckedDistractorSet<ContextChoiceDistractor> & {
+        /** 中文语境提示。目标词对应的译文以空位代替。 */
+        translationHint?: string;
+      })
+    | null;
   /** 拼写提示；无法消歧、词元过短或泄露全词时为 null。 */
   spelling: {
     prefixLength: number;
     checkedContentHash: string;
   } | null;
+}
+
+/** 单词的固定题组。首组用于短期学习，全部组参与长期复习。 */
+export interface WordQuestionPlan extends SenseQuestionPlan {
+  wordId: string;
+  additionalSensePlans?: SenseQuestionPlan[];
 }
 
 /** 包内文件哈希。 */
@@ -334,7 +363,7 @@ export interface ReviewLogRecord {
 }
 
 /** 题目解释：提交后展示给用户的单词详情。 */
-export interface QuestionExplanation {
+export interface QuestionExplanation extends SenseDetails {
   word: string;
   phonetic?: string;
   partOfSpeech: string[];
@@ -352,6 +381,10 @@ export interface MultipleChoiceQuestion {
   cardId: string;
   wordId: string;
   prompt: string;
+  /** 英选中在多义词中用于区分目标义项的例句。 */
+  senseExample?: string;
+  /** 语境题按需显示的中文提示，不包含目标译文。 */
+  contextTranslationHint?: string;
   options: string[];
   correctIndex: number;
   explanation: QuestionExplanation;

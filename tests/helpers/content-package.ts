@@ -15,7 +15,6 @@ export const PACKAGE_WORDS: WordRecord[] = [
     phonetic: '/ˈɹɛzəvˌwɑɹ/',
     partOfSpeech: ['n.'],
     coreMeaningZh: ['水库'],
-    secondaryMeanings: [{ partOfSpeech: 'n.', meaningZh: '储备' }],
     exampleSentence: 'The reservoir supplies water to the town.',
     exampleTranslation: '这座水库为小镇供水。',
     surfaceFormInExample: 'reservoir',

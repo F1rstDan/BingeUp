@@ -2,6 +2,8 @@ import type {
   DeckRecord,
   DictionaryContentManifest,
   SecondaryMeaning,
+  SenseDetails,
+  SenseQuestionPlan,
   WordQuestionPlan,
   WordRecord,
 } from '@/types';
@@ -13,6 +15,7 @@ import {
   primaryPartOfSpeech,
   questionPromptFor,
   referenceFor,
+  senseExampleFor,
   spellingHintFor,
   type QuestionHashInput,
 } from '@/learning/content-hash';
@@ -91,6 +94,49 @@ function countWholeWord(text: string, word: string): number {
   return [...text.matchAll(new RegExp(`\\b${escaped}\\b`, 'gi'))].length;
 }
 
+function validateSenseDetails(details: SenseDetails): string[] {
+  const errors: string[] = [];
+  for (const key of ['definitionEn', 'definitionTranslationZh', 'usageTipZh'] as const) {
+    if (details[key] !== undefined && !isNonEmpty(details[key])) errors.push(`${key} 不能为空`);
+  }
+  if ((details.definitionEn === undefined) !== (details.definitionTranslationZh === undefined)) {
+    errors.push('英文释义和中文译文必须成对提供');
+  }
+  if (
+    details.collocations !== undefined &&
+    (!Array.isArray(details.collocations) ||
+      details.collocations.length === 0 ||
+      details.collocations.some((item) => !isNonEmpty(item?.en) || !isNonEmpty(item?.zh)))
+  ) {
+    errors.push('collocations 必须包含完整的中英文搭配');
+  }
+  return errors;
+}
+
+function validateExample(record: {
+  exampleSentence?: string;
+  exampleTranslation?: string;
+  surfaceFormInExample?: string;
+}): string[] {
+  const errors: string[] = [];
+  if (!isNonEmpty(record.exampleSentence)) errors.push('exampleSentence 必填');
+  else {
+    if (record.exampleSentence.includes('____')) errors.push('原句不能预留空位');
+    if (/[\r\n]/.test(record.exampleSentence)) errors.push('例句不能包含换行');
+    if (!/[.!?]["'”’)]?$/.test(record.exampleSentence.trim())) errors.push('例句必须是完整句子');
+  }
+  if (!isNonEmpty(record.exampleTranslation)) errors.push('exampleTranslation 必填');
+  if (!isNonEmpty(record.surfaceFormInExample)) errors.push('surfaceFormInExample 必填');
+  if (
+    isNonEmpty(record.exampleSentence) &&
+    isNonEmpty(record.surfaceFormInExample) &&
+    countWholeWord(record.exampleSentence, record.surfaceFormInExample) !== 1
+  ) {
+    errors.push('surfaceFormInExample 必须在原句中按整词恰好出现一次');
+  }
+  return errors;
+}
+
 /** 正式内置词条的严格结构检查。语义仍需独立复核。 */
 export function validateBuiltInWordRecord(record: WordRecord): string[] {
   const errors: string[] = [];
@@ -113,10 +159,37 @@ export function validateBuiltInWordRecord(record: WordRecord): string[] {
     errors.push(...validateMeaningText(record.coreMeaningZh[0]));
   }
 
+  const meanings = new Set(Array.isArray(record.coreMeaningZh) ? record.coreMeaningZh : []);
+  const examples = new Set([record.exampleSentence]);
+  const additional = record.additionalPrimarySenses ?? [];
+  if (!Array.isArray(additional) || additional.length > 2) {
+    errors.push('additionalPrimarySenses 最多两项');
+  } else {
+    for (const sense of additional) {
+      if (!sense || typeof sense !== 'object') {
+        errors.push('主释义结构非法');
+        continue;
+      }
+      if (!VALID_PARTS_OF_SPEECH.has(sense.partOfSpeech)) errors.push('主释义词性不在白名单');
+      errors.push(
+        ...validateMeaningText(sense.meaningZh),
+        ...validateExample(sense),
+        ...validateSenseDetails(sense),
+      );
+      if (meanings.has(sense.meaningZh)) errors.push(`主释义重复：${sense.meaningZh}`);
+      if (examples.has(sense.exampleSentence)) errors.push('不同主释义不能共用例句');
+      meanings.add(sense.meaningZh);
+      examples.add(sense.exampleSentence);
+    }
+  }
+
   const secondary = record.secondaryMeanings ?? [];
   if (!Array.isArray(secondary)) {
     errors.push('secondaryMeanings 必须是数组');
   } else {
+    if (secondary.length > 0 && (!Array.isArray(additional) || additional.length !== 2)) {
+      errors.push('只有三个主释义的词条可添加补充义项');
+    }
     if (secondary.length > 2) errors.push('secondaryMeanings 最多两项');
     const seen = new Set<string>();
     for (const meaning of secondary) {
@@ -128,29 +201,13 @@ export function validateBuiltInWordRecord(record: WordRecord): string[] {
       const key = `${meaning.partOfSpeech}\u0000${meaning.meaningZh}`;
       if (seen.has(key)) errors.push(`其他义项重复：${meaning.meaningZh}`);
       seen.add(key);
-      if (record.coreMeaningZh[0] === meaning.meaningZh) {
+      if (meanings.has(meaning.meaningZh)) {
         errors.push(`其他义项与主释义重复：${meaning.meaningZh}`);
       }
     }
   }
 
-  if (!isNonEmpty(record.exampleSentence)) errors.push('exampleSentence 必填');
-  else {
-    if (record.exampleSentence.includes('____')) errors.push('原句不能预留空位');
-    if (/[\r\n]/.test(record.exampleSentence)) errors.push('例句不能包含换行');
-    if (!/[.!?]["'”’)]?$/.test(record.exampleSentence.trim())) {
-      errors.push('例句必须是完整句子');
-    }
-  }
-  if (!isNonEmpty(record.exampleTranslation)) errors.push('exampleTranslation 必填');
-  if (!isNonEmpty(record.surfaceFormInExample)) errors.push('surfaceFormInExample 必填');
-  if (
-    isNonEmpty(record.exampleSentence) &&
-    isNonEmpty(record.surfaceFormInExample) &&
-    countWholeWord(record.exampleSentence, record.surfaceFormInExample) !== 1
-  ) {
-    errors.push('surfaceFormInExample 必须在原句中按整词恰好出现一次');
-  }
+  errors.push(...validateExample(record), ...validateSenseDetails(record));
 
   if (!isNonEmpty(record.phonetic) || !/^\/.*\/$/.test(record.phonetic.trim())) {
     errors.push('phonetic 必须是一组斜线包围的 IPA');
@@ -170,9 +227,10 @@ function optionsFor(
   type: 'en-to-zh' | 'zh-to-en',
   target: WordRecord,
   distractors: WordRecord[],
+  senseIndex: number,
 ): string[] {
   return type === 'en-to-zh'
-    ? [primaryMeaning(target), ...distractors.map(primaryMeaning)]
+    ? [primaryMeaning(target, senseIndex), ...distractors.map((word) => primaryMeaning(word))]
     : [target.word, ...distractors.map((word) => word.word)];
 }
 
@@ -180,44 +238,55 @@ function hashInputForChoice(
   type: 'en-to-zh' | 'zh-to-en',
   target: WordRecord,
   distractors: WordRecord[],
+  senseIndex: number,
 ): QuestionHashInput {
   return {
     type,
     templateVersion: QUESTION_TEMPLATE_VERSION,
-    prompt: questionPromptFor(type, target),
-    partOfSpeech: primaryPartOfSpeech(target),
-    correctAnswer: type === 'en-to-zh' ? primaryMeaning(target) : target.word,
-    options: optionsFor(type, target, distractors),
+    prompt: questionPromptFor(type, target, senseIndex),
+    senseIndex: senseIndex || undefined,
+    senseExample: type === 'en-to-zh' ? senseExampleFor(target, senseIndex) : undefined,
+    partOfSpeech: primaryPartOfSpeech(target, senseIndex),
+    correctAnswer: type === 'en-to-zh' ? primaryMeaning(target, senseIndex) : target.word,
+    options: optionsFor(type, target, distractors, senseIndex),
     references: [referenceFor(target), ...distractors.map(referenceFor)],
   };
 }
 
 function hashInputForContext(
   target: WordRecord,
-  plan: NonNullable<WordQuestionPlan['contextChoice']>,
+  plan: NonNullable<SenseQuestionPlan['contextChoice']>,
   wordsById: Map<string, WordRecord>,
+  senseIndex: number,
 ): QuestionHashInput {
   const distractors = plan.distractors.map((item) => wordsById.get(item.wordId)!);
+  const surface =
+    (senseIndex === 0 ? target : target.additionalPrimarySenses?.[senseIndex - 1])
+      ?.surfaceFormInExample ?? '';
   return {
     type: 'context-choice',
     templateVersion: QUESTION_TEMPLATE_VERSION,
-    prompt: contextPrompt(target),
-    partOfSpeech: primaryPartOfSpeech(target),
-    correctAnswer: target.surfaceFormInExample!,
-    options: [target.surfaceFormInExample!, ...plan.distractors.map((item) => item.surfaceForm)],
+    prompt: contextPrompt(target, senseIndex),
+    senseIndex: senseIndex || undefined,
+    contextTranslationHint: plan.translationHint,
+    partOfSpeech: primaryPartOfSpeech(target, senseIndex),
+    correctAnswer: surface,
+    options: [surface, ...plan.distractors.map((item) => item.surfaceForm)],
     references: [referenceFor(target), ...distractors.map(referenceFor)],
   };
 }
 
 function hashInputForSpelling(
   target: WordRecord,
-  plan: NonNullable<WordQuestionPlan['spelling']>,
+  plan: NonNullable<SenseQuestionPlan['spelling']>,
+  senseIndex: number,
 ): QuestionHashInput {
   return {
     type: 'spelling',
     templateVersion: QUESTION_TEMPLATE_VERSION,
-    prompt: questionPromptFor('spelling', target),
-    partOfSpeech: primaryPartOfSpeech(target),
+    prompt: questionPromptFor('spelling', target, senseIndex),
+    senseIndex: senseIndex || undefined,
+    partOfSpeech: primaryPartOfSpeech(target, senseIndex),
     correctAnswer: target.word,
     options: [target.word],
     references: [referenceFor(target)],
@@ -235,28 +304,33 @@ export interface ComputedQuestionHashes {
 /** 从词条和固定干扰项计算应有哈希；构建器与校验器共用。 */
 export async function computeQuestionPlanHashes(
   target: WordRecord,
-  plan: WordQuestionPlan,
+  plan: SenseQuestionPlan,
   wordsById: Map<string, WordRecord>,
+  senseIndex = 0,
 ): Promise<ComputedQuestionHashes> {
   const pick = (ids: string[]): WordRecord[] => ids.map((id) => wordsById.get(id)!);
   const enToZh = await hashQuestionInput(
-    hashInputForChoice('en-to-zh', target, pick(plan.enToZh.distractors)),
+    hashInputForChoice('en-to-zh', target, pick(plan.enToZh.distractors), senseIndex),
   );
   const zhToEn = plan.zhToEn
-    ? await hashQuestionInput(hashInputForChoice('zh-to-en', target, pick(plan.zhToEn.distractors)))
+    ? await hashQuestionInput(
+        hashInputForChoice('zh-to-en', target, pick(plan.zhToEn.distractors), senseIndex),
+      )
     : null;
   const contextChoice = plan.contextChoice
-    ? await hashQuestionInput(hashInputForContext(target, plan.contextChoice, wordsById))
+    ? await hashQuestionInput(
+        hashInputForContext(target, plan.contextChoice, wordsById, senseIndex),
+      )
     : null;
   const spelling = plan.spelling
-    ? await hashQuestionInput(hashInputForSpelling(target, plan.spelling))
+    ? await hashQuestionInput(hashInputForSpelling(target, plan.spelling, senseIndex))
     : null;
   return { enToZh, zhToEn, contextChoice, spelling };
 }
 
 function validateDistractorIds(
   target: WordRecord,
-  plan: WordQuestionPlan,
+  plan: SenseQuestionPlan,
   wordsById: Map<string, WordRecord>,
   errors: string[],
 ): void {
@@ -298,16 +372,18 @@ function validateDistractorIds(
 
 function validateChoiceAmbiguity(
   target: WordRecord,
-  plan: WordQuestionPlan,
+  plan: SenseQuestionPlan,
   wordsById: Map<string, WordRecord>,
   errors: string[],
+  senseIndex: number,
 ): void {
   const targetMeanings = new Set([
     primaryMeaning(target),
+    ...(target.additionalPrimarySenses ?? []).map((item) => item.meaningZh),
     ...(target.secondaryMeanings ?? []).map((item) => item.meaningZh),
   ]);
   for (const [label, ids] of [
-    ['enToZh', plan.enToZh.distractors],
+    ['enToZh', plan.enToZh?.distractors],
     ['zhToEn', plan.zhToEn?.distractors ?? null],
   ] as const) {
     if (!ids) continue;
@@ -320,8 +396,11 @@ function validateChoiceAmbiguity(
       if (targetMeanings.has(meaning)) {
         errors.push(`${label} 干扰项与目标义项重复：${word.word} / ${meaning}`);
       }
-      for (const secondary of word.secondaryMeanings ?? []) {
-        if (secondary.meaningZh === primaryMeaning(target)) {
+      for (const secondary of [
+        ...(word.additionalPrimarySenses ?? []),
+        ...(word.secondaryMeanings ?? []),
+      ]) {
+        if (secondary.meaningZh === primaryMeaning(target, senseIndex)) {
           errors.push(
             `${label} 干扰项的常见义项命中目标主释义：${word.word} / ${secondary.meaningZh}`,
           );
@@ -334,18 +413,46 @@ function validateChoiceAmbiguity(
   }
 }
 
-/** 校验单个固定题组，包括依赖哈希。 */
-export async function validateQuestionPlan(
+/** 校验一个主释义的固定题组，包括依赖哈希。 */
+async function validateSensePlan(
   target: WordRecord,
-  plan: WordQuestionPlan,
+  plan: SenseQuestionPlan,
   wordsById: Map<string, WordRecord>,
-  options: { verifyHashes?: boolean } = {},
+  senseIndex: number,
+  options: { verifyHashes?: boolean },
 ): Promise<string[]> {
   const errors: string[] = [];
-  if (plan.wordId !== target.id) errors.push('题组 wordId 与目标词不一致');
   if (!plan.enToZh) errors.push('enToZh 必填');
   validateDistractorIds(target, plan, wordsById, errors);
-  validateChoiceAmbiguity(target, plan, wordsById, errors);
+  validateChoiceAmbiguity(target, plan, wordsById, errors, senseIndex);
+
+  if (plan.contextChoice) {
+    const sense = senseIndex === 0 ? target : target.additionalPrimarySenses?.[senseIndex - 1];
+    const surface = sense?.surfaceFormInExample;
+    if (
+      Array.isArray(plan.contextChoice.distractors) &&
+      plan.contextChoice.distractors.some(
+        (item) =>
+          isNonEmpty(item?.surfaceForm) &&
+          item.surfaceForm.toLowerCase() === surface?.toLowerCase(),
+      )
+    ) {
+      errors.push('contextChoice 干扰项不能与正确答案相同');
+    }
+    const hint = plan.contextChoice.translationHint;
+    const meaning = primaryMeaning(target, senseIndex);
+    if (hint !== undefined) {
+      if (!isNonEmpty(hint) || hint.split(/_{4,}/).length !== 2 || /_{5,}|[\r\n]/.test(hint)) {
+        errors.push('contextChoice.translationHint 必须是含一个空位的单行文本');
+      } else if (
+        countWholeWord(hint, target.word) > 0 ||
+        (surface && countWholeWord(hint, surface) > 0) ||
+        (textLength(meaning) > 1 && hint.includes(meaning))
+      ) {
+        errors.push('contextChoice.translationHint 不能含目标词形或主释义');
+      }
+    }
+  }
 
   if (plan.spelling) {
     const length = [...target.word].length;
@@ -358,7 +465,7 @@ export async function validateQuestionPlan(
   }
 
   if (errors.length === 0 && options.verifyHashes !== false) {
-    const hashes = await computeQuestionPlanHashes(target, plan, wordsById);
+    const hashes = await computeQuestionPlanHashes(target, plan, wordsById, senseIndex);
     if (plan.enToZh.checkedContentHash !== hashes.enToZh) errors.push('enToZh 检查哈希失效');
     if (plan.zhToEn && plan.zhToEn.checkedContentHash !== hashes.zhToEn) {
       errors.push('zhToEn 检查哈希失效');
@@ -377,6 +484,35 @@ export async function validateQuestionPlan(
     ['spelling', plan.spelling?.checkedContentHash],
   ] as const) {
     if (hash !== undefined && !isSha256(hash)) errors.push(`${label} 检查哈希格式非法`);
+  }
+  return errors;
+}
+
+/** 词条的每个主释义都必须有对应的固定题组。 */
+export async function validateQuestionPlan(
+  target: WordRecord,
+  plan: WordQuestionPlan,
+  wordsById: Map<string, WordRecord>,
+  options: { verifyHashes?: boolean } = {},
+): Promise<string[]> {
+  const errors: string[] = [];
+  if (plan.wordId !== target.id) errors.push('题组 wordId 与目标词不一致');
+  errors.push(...(await validateSensePlan(target, plan, wordsById, 0, options)));
+  const additional = plan.additionalSensePlans ?? [];
+  if (
+    !Array.isArray(additional) ||
+    additional.length !== (target.additionalPrimarySenses?.length ?? 0)
+  ) {
+    errors.push('每个主释义必须有一组固定题组');
+    return errors;
+  }
+  for (const [index, sensePlan] of additional.entries()) {
+    if (!sensePlan || typeof sensePlan !== 'object') {
+      errors.push(`主释义 ${index + 2} 的题组结构非法`);
+      continue;
+    }
+    const senseErrors = await validateSensePlan(target, sensePlan, wordsById, index + 1, options);
+    errors.push(...senseErrors.map((error) => `主释义 ${index + 2}：${error}`));
   }
   return errors;
 }

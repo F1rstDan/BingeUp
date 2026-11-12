@@ -147,8 +147,8 @@ describe('LearningFeedbackNotice', () => {
     expect(feedback).toHaveTextContent('吸收；理解');
     expect(feedback).toHaveTextContent('/əbˈzɔːrb/');
     expect(feedback).not.toHaveTextContent('Plants absorb sunlight.');
+    expect(queries.getByRole('button', { name: '词条详情' })).toBeInTheDocument();
     expect(feedback).toHaveTextContent('使专心');
-    expect(feedback).not.toHaveTextContent('详情');
     expect(feedback).not.toHaveTextContent('学习信息');
     expect(feedback).not.toHaveTextContent('good');
     expect(feedback).not.toHaveTextContent('undefined');
@@ -241,15 +241,16 @@ describe('LearningFeedbackNotice', () => {
     expect(shown.queries.getByRole('button', { name: '关闭' })).toBeEnabled();
   });
 
-  it('音标、词性和其他常见义默认常显，反馈不展示例句', () => {
+  it('音标、词性和补充义项默认常显，例句不在摘要中直接展示', () => {
     const { feedback, queries } = showNotice();
     expect(feedback).toHaveTextContent('/əbˈzɔːrb/');
     expect(feedback).toHaveTextContent('v.');
-    expect(feedback).toHaveTextContent('其他常见义');
+    expect(feedback).toHaveTextContent('补充义项');
     expect(feedback).toHaveTextContent('v. 使专心');
-    expect(queries.queryByRole('button', { name: /详情/ })).not.toBeInTheDocument();
-    expect(feedback.querySelector('.bingeup-feedback-details')).toBeNull();
-
+    expect(queries.getByRole('button', { name: '词条详情' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
     expect(feedback.querySelector('.bingeup-example-panel')).toBeNull();
 
     advanceTime(LEARNING_FEEDBACK_DURATION_MS - 1);
@@ -257,6 +258,23 @@ describe('LearningFeedbackNotice', () => {
     advanceTime(1);
     finishExit();
     expect(queryFeedback()).toBeNull();
+  });
+
+  it('词条详情只展开当前义项的例句与译文', () => {
+    const { feedback, queries } = showNotice();
+    const details = queries.getByRole('button', { name: '词条详情' });
+
+    fireEvent.click(details);
+
+    expect(queries.getByRole('button', { name: '收起词条详情' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    const panel = feedback.querySelector('.bingeup-word-summary__details');
+    expect(panel).toHaveTextContent('Plants absorb sunlight.');
+    expect(panel).toHaveTextContent('植物吸收阳光。');
+    expect(panel).not.toHaveTextContent('吸收；理解');
+    expect(panel).not.toHaveTextContent('使专心');
   });
 
   it('太难了纠正成功后隐藏评分按钮，并重启 2 秒关闭倒计时', async () => {

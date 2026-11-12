@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { LearningService, type WordBankPort } from '@/learning/learning-service';
 import { computeQuestionPlanHashes } from '@/dictionary/content-contract';
-import { ContentUnavailableError } from '@/learning/planned-questions';
+import {
+  ContentUnavailableError,
+  generatePlannedContextChoice,
+  generatePlannedEnToZh,
+  generatePlannedSpelling,
+  generatePlannedZhToEn,
+} from '@/learning/planned-questions';
 import type {
   CardRecord,
   DeckRecord,
@@ -37,6 +43,32 @@ const WORDS = [
   word('w-accept', 'accept', '接受', 'accepted'),
   word('w-reduce', 'reduce', '减少', 'reduced'),
 ];
+
+const MULTI_SENSE_WORD: WordRecord = {
+  ...word('w-abandon', 'abandon', '放弃', 'abandoned'),
+  definitionEn: 'to leave someone or something behind',
+  collocations: [{ en: 'abandon a plan', zh: '放弃计划' }],
+  usageTipZh: '常用于表示彻底放弃。',
+  additionalPrimarySenses: [
+    {
+      partOfSpeech: 'n.',
+      meaningZh: '放任；无拘无束',
+      exampleSentence: 'She danced with abandon.',
+      exampleTranslation: '她尽情地跳舞。',
+      surfaceFormInExample: 'abandon',
+      definitionEn: 'freedom from restraint or worry',
+      collocations: [{ en: 'with abandon', zh: '尽情地' }],
+      usageTipZh: '常用于 with abandon 这一搭配。',
+    },
+    {
+      partOfSpeech: 'v.',
+      meaningZh: '离开；舍弃',
+      exampleSentence: 'They abandoned the old house.',
+      exampleTranslation: '他们舍弃了那所旧房子。',
+      surfaceFormInExample: 'abandoned',
+    },
+  ],
+};
 
 const DECK: DeckRecord = {
   id: 'deck-test',
@@ -278,5 +310,80 @@ describe('固定题组运行时', () => {
     expect(question.correctAnswer).toBe('reduce');
     expect(question.hint).toMatchObject({ partOfSpeech: 'v.', prefix: 'r', letterCount: 6 });
     expect(question.hint?.exampleSentence).toContain('____');
+  });
+});
+
+describe('多主释义固定题组运行时', () => {
+  async function planFixture() {
+    const plans = await makePlans();
+    const byId = new Map([...WORDS, MULTI_SENSE_WORD].map((item) => [item.id, item]));
+    return { plan: plans[0]!, byId };
+  }
+
+  it('英选中使用选中义项，英选中附对应例句，干扰项仍使用各自首义', async () => {
+    const { plan, byId } = await planFixture();
+    const question = generatePlannedEnToZh(MULTI_SENSE_WORD, plan, byId, 'card-1', () => 0.1, 1);
+
+    expect(question.prompt).toBe('abandon');
+    expect(question.options[question.correctIndex]).toBe('放任；无拘无束');
+    expect(question.options).toEqual(expect.arrayContaining(['下降', '接受', '减少']));
+    expect(question.senseExample).toBe('She danced with abandon.');
+    expect(question.explanation).toMatchObject({
+      partOfSpeech: ['n.'],
+      meanings: ['放任；无拘无束'],
+      exampleSentence: 'She danced with abandon.',
+      definitionEn: 'freedom from restraint or worry',
+      usageTipZh: '常用于 with abandon 这一搭配。',
+    });
+    expect(question.explanation).not.toHaveProperty('additionalPrimarySenses');
+  });
+
+  it('中选英以选中义项的中文为题面，并返回同一义项解释', async () => {
+    const { plan, byId } = await planFixture();
+    const question = generatePlannedZhToEn(MULTI_SENSE_WORD, plan, byId, 'card-1', () => 0.1, 2);
+
+    expect(question.prompt).toBe('离开；舍弃');
+    expect(question.options[question.correctIndex]).toBe('abandon');
+    expect(question.senseExample).toBeUndefined();
+    expect(question.explanation).toMatchObject({
+      partOfSpeech: ['v.'],
+      meanings: ['离开；舍弃'],
+      exampleSentence: 'They abandoned the old house.',
+    });
+  });
+
+  it('语境题使用选中义项的例句、表层词形和中文提示', async () => {
+    const { plan, byId } = await planFixture();
+    const contextChoice = {
+      ...plan.contextChoice!,
+      translationHint: '她____跳舞。',
+    };
+    const question = generatePlannedContextChoice(
+      MULTI_SENSE_WORD,
+      { ...plan, contextChoice },
+      byId,
+      'card-1',
+      () => 0.1,
+      1,
+    );
+
+    expect(question.prompt).toBe('She danced with ____.');
+    expect(question.prompt).not.toContain('We ____ the plan.');
+    expect(question.options[question.correctIndex]).toBe('abandon');
+    expect(question.contextTranslationHint).toBe('她____跳舞。');
+    expect(question.explanation.exampleSentence).toBe('She danced with abandon.');
+  });
+
+  it('拼写题使用选中义项的释义、词性和例句', async () => {
+    const { plan } = await planFixture();
+    const question = generatePlannedSpelling(MULTI_SENSE_WORD, plan, 'card-1', 2);
+
+    expect(question.prompt).toBe('离开；舍弃');
+    expect(question.correctAnswer).toBe('abandon');
+    expect(question.hint).toMatchObject({
+      partOfSpeech: 'v.',
+      exampleSentence: 'They ____ the old house.',
+    });
+    expect(question.explanation.meanings).toEqual(['离开；舍弃']);
   });
 });

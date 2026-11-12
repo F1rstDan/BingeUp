@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, pageUrl } from './fixtures';
 import type { Page } from '@playwright/test';
 
@@ -159,6 +160,8 @@ test.describe('新词库整包离线', () => {
     expect(contextQuestion.kind).toBe('question');
     expect(contextQuestion.question.type).toBe('context-choice');
     expect(contextQuestion.question.options[contextQuestion.question.correctIndex]).toBe('find');
+    expect(contextQuestion.question.contextTranslationHint).toContain('____');
+    expect(contextQuestion.question.contextTranslationHint).not.toContain('找到');
     await page.evaluate(
       (question) =>
         chrome.runtime.sendMessage({
@@ -178,7 +181,9 @@ test.describe('新词库整包离线', () => {
     await page.close();
   });
 
-  test('断网加载 5,374 词并能出题和提交', async ({ context, extensionId }) => {
+  test('断网加载完整词库并能出题和提交', async ({ context, extensionId }) => {
+    const sourceManifest = JSON.parse(readFileSync('public/dictionaries/manifest.json', 'utf8'));
+    const expectedWordCount = sourceManifest.counts.effectiveWords;
     await context.setOffline(true);
     const page = await context.newPage();
     const errors: string[] = [];
@@ -205,9 +210,9 @@ test.describe('新词库整包离线', () => {
     expect(delivered).toMatchObject({
       schemaVersion: 1,
       dictionaryVersion: '1',
-      effectiveWords: 5374,
-      words: 5374,
-      questions: 5374,
+      effectiveWords: expectedWordCount,
+      words: expectedWordCount,
+      questions: expectedWordCount,
     });
 
     const first = await page.evaluate(() =>

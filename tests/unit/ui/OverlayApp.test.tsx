@@ -54,6 +54,46 @@ const CONTEXT_QUESTION: MultipleChoiceQuestion = {
   options: ['absorb', 'release', 'reflect', 'gather'],
 };
 
+const CONTEXT_QUESTION_WITH_HINT: MultipleChoiceQuestion = {
+  ...CONTEXT_QUESTION,
+  contextTranslationHint: '植物会____阳光。',
+};
+
+const MULTI_SENSE_QUESTION: MultipleChoiceQuestion = {
+  ...QUESTION,
+  senseExample: 'The material absorbs water quickly.',
+};
+
+const RICH_NEW_WORD_PRESENTATION: NewWordPresentation = {
+  word: {
+    ...NEW_WORD_PRESENTATION.word,
+    partOfSpeech: ['v.'],
+    definitionEn: 'To leave someone or something behind.',
+    definitionTranslationZh: '离开某人或丢下某物。',
+    collocations: [{ en: 'abandon a plan', zh: '放弃计划' }],
+    usageTipZh: '常表示彻底不再负责或关心。',
+    additionalPrimarySenses: [
+      {
+        partOfSpeech: 'n.',
+        meaningZh: '放任',
+        exampleSentence: 'She danced with wild abandon.',
+        exampleTranslation: '她尽情地跳舞。',
+        surfaceFormInExample: 'abandon',
+        definitionEn: 'A complete lack of inhibition.',
+        definitionTranslationZh: '完全没有拘束。',
+      },
+      {
+        partOfSpeech: 'v.',
+        meaningZh: '舍弃',
+        exampleSentence: 'They abandoned the design.',
+        exampleTranslation: '他们舍弃了这个设计。',
+        surfaceFormInExample: 'abandoned',
+      },
+    ],
+    secondaryMeanings: [{ partOfSpeech: 'v.', meaningZh: '使沉溺' }],
+  },
+};
+
 const PREVIOUS_RESULT: SubmissionResult = {
   isCorrect: true,
   correctAnswer: '吸收',
@@ -146,6 +186,49 @@ describe('OverlayApp — 新词展示', () => {
     expect(screen.getByText('放弃；遗弃')).toBeInTheDocument();
     expect(screen.getByText('He abandoned his car.')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: /选项/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /词条详情/ })).not.toBeInTheDocument();
+  });
+
+  it('合并同词性主释义，在同一卡片翻阅例句和双语释义', () => {
+    renderOverlay({
+      kind: 'new-word-presentation',
+      presentation: RICH_NEW_WORD_PRESENTATION,
+    });
+
+    const meanings = screen.getByRole('group', { name: '主释义' });
+    expect(meanings).toHaveTextContent('v. 放弃；遗弃；舍弃； n. 放任');
+    expect(within(meanings).getAllByText('v.')).toHaveLength(1);
+    expect(screen.queryByText('附加主释义')).not.toBeInTheDocument();
+    expect(screen.getByText('补充义项')).toBeInTheDocument();
+    expect(screen.getByText('使沉溺')).toBeInTheDocument();
+    expect(screen.queryByText('To leave someone or something behind.')).not.toBeInTheDocument();
+
+    clickButton(/^下一页$/);
+    const definition = screen.getByRole('button', { name: '朗读英文释义' });
+    expect(definition).toHaveTextContent('To leave someone or something behind.');
+    expect(definition).toHaveTextContent('离开某人或丢下某物。');
+    expect(screen.getByText('英文释义 · 放弃；遗弃')).toBeInTheDocument();
+    expect(definition.querySelector('button')).toBeNull();
+    expect(screen.queryByText('He abandoned his car.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /词条详情/ }));
+
+    expect(screen.getByRole('button', { name: /收起词条详情/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.getByText('abandon a plan')).toBeInTheDocument();
+    expect(screen.getByText('放弃计划')).toBeInTheDocument();
+    expect(screen.getByText('常表示彻底不再负责或关心。')).toBeInTheDocument();
+    expect(screen.queryByText('A complete lack of inhibition.')).not.toBeInTheDocument();
+    clickButton(/^下一页$/);
+    expect(screen.getByText('They abandoned the design.')).toBeInTheDocument();
+    clickButton(/^下一页$/);
+    expect(screen.getByText('She danced with wild abandon.')).toBeInTheDocument();
+    clickButton(/^下一页$/);
+    expect(screen.getByText('完全没有拘束。')).toBeInTheDocument();
+    clickButton(/^下一页$/);
+    expect(screen.getByText('He abandoned his car.')).toBeInTheDocument();
   });
 
   it('例句整块是朗读入口，文字和译文可选中且没有嵌套按钮', () => {
@@ -256,6 +339,53 @@ describe('OverlayApp — 题目交互', () => {
 
     expect(container.querySelector('.bingeup-question-pronunciation')).toBeNull();
     expect(screen.queryByRole('button', { name: '朗读单词' })).not.toBeInTheDocument();
+  });
+
+  it('语境中文提示默认折叠，只在当前题点击后显示，Enter 不误提交', () => {
+    const onAction = vi.fn();
+    const { rerender } = render(
+      <OverlayApp
+        item={{ kind: 'question', question: CONTEXT_QUESTION_WITH_HINT }}
+        onAction={onAction}
+      />,
+    );
+
+    expect(screen.queryByText('植物会____阳光。')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'absorb' }));
+
+    const toggle = screen.getByRole('button', { name: /查看中文提示/ });
+    fireEvent.keyDown(toggle, { key: 'Enter' });
+    expect(onAction).not.toHaveBeenCalled();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole('note')).toHaveTextContent('植物会____阳光。');
+    expect(screen.queryByText('植物吸收阳光。')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /收起中文提示/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+
+    rerender(
+      <OverlayApp
+        item={{
+          kind: 'question',
+          question: { ...CONTEXT_QUESTION_WITH_HINT, id: 'q-context-2' },
+        }}
+        onAction={onAction}
+      />,
+    );
+    expect(screen.queryByText('植物会____阳光。')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /查看中文提示/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+  });
+
+  it('英选中多义词在词头下显示消歧例句', () => {
+    renderOverlay({ kind: 'question', question: MULTI_SENSE_QUESTION });
+    expect(screen.getByText('absorb')).toBeInTheDocument();
+    expect(screen.getByText('The material absorbs water quickly.')).toBeInTheDocument();
   });
 
   it('未选择时提交按钮禁用', () => {
@@ -639,7 +769,7 @@ describe('OverlayApp — 连续学习模式（Issue #8）', () => {
       expect(screen.getByText('连续学习')).toBeInTheDocument();
     });
 
-    it('新词卡顶部统一，音标不带“读音”，其他义项直接展示', () => {
+    it('新词卡顶部统一，音标不带“读音”，补充义项直接展示', () => {
       const item: LearningItem = {
         kind: 'new-word-presentation',
         presentation: {
@@ -674,9 +804,9 @@ describe('OverlayApp — 连续学习模式（Issue #8）', () => {
       expect(example).toHaveTextContent('他抛弃了他的车。');
 
       const secondary = container.querySelector('.bingeup-secondary');
-      expect(secondary).toHaveTextContent('其他常见义');
+      expect(secondary).toHaveTextContent('补充义项');
       expect(secondary).toHaveTextContent('n. 放任');
-      expect(screen.queryByRole('button', { name: /其他常见义/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /补充义项/ })).not.toBeInTheDocument();
     });
 
     it('连续答题界面不显示上一题反馈或评分操作', () => {

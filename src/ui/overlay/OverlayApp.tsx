@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button, Card, Input, Radio, Tag } from 'animal-island-ui';
-import { BadgeXIcon, CheckmarkBadge03Icon } from '@hugeicons/core-free-icons';
+import {
+  ArrowDown01Icon,
+  ArrowUp01Icon,
+  BadgeXIcon,
+  CheckmarkBadge03Icon,
+} from '@hugeicons/core-free-icons';
 import type { LearningItem, OverlayAction, SubmissionResult } from '@/types';
 import { HugeIcon } from '@/ui/icons/HugeIcon';
 import { localSpeech } from '@/ui/speech/local-speech';
@@ -47,6 +52,10 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
   const [selected, setSelected] = useState<number | null>(null);
   const [spelledAnswer, setSpelledAnswer] = useState('');
   const [answerChanges, setAnswerChanges] = useState(0);
+  const [contextTranslationHint, setContextTranslationHint] = useState<{
+    questionId: string | null;
+    open: boolean;
+  }>({ questionId: null, open: false });
   const [done, setDone] = useState(false);
   const actionLockedRef = useRef(false);
   const startTimeRef = useRef<number>(Date.now());
@@ -189,6 +198,7 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
               </div>
             )}
             <WordSummary
+              key={`new-word:${word.id}`}
               ownerId={ownerId}
               data={{
                 word: word.word,
@@ -197,7 +207,12 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
                 meanings: word.coreMeaningZh,
                 exampleSentence: word.exampleSentence,
                 exampleTranslation: word.exampleTranslation,
+                additionalPrimarySenses: word.additionalPrimarySenses,
                 secondaryMeanings: word.secondaryMeanings,
+                definitionEn: word.definitionEn,
+                definitionTranslationZh: word.definitionTranslationZh,
+                collocations: word.collocations,
+                usageTipZh: word.usageTipZh,
               }}
               wordClassName="bingeup-prompt"
               disabled={done}
@@ -259,6 +274,13 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
   // 只有题干已经显示目标词时才展示读音；其余题型展示音标会泄露答案。
   const showQuestionPronunciation =
     question.type === 'en-to-zh' && Boolean(question.explanation.phonetic);
+  const senseExample = question.type === 'en-to-zh' ? question.senseExample : undefined;
+  const availableContextTranslationHint =
+    question.type === 'context-choice' ? question.contextTranslationHint?.trim() : undefined;
+  const contextTranslationHintOpen =
+    Boolean(availableContextTranslationHint) &&
+    contextTranslationHint.questionId === question.id &&
+    contextTranslationHint.open;
   const canSubmit =
     item.kind === 'spelling-question' ? spelledAnswer.trim() !== '' : selected !== null;
 
@@ -289,6 +311,51 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
               phonetic={question.explanation.phonetic}
               disabled={done}
             />
+          </div>
+        )}
+        {senseExample && (
+          <p className="bingeup-sense-example" lang="en">
+            {senseExample}
+          </p>
+        )}
+        {availableContextTranslationHint && (
+          <div
+            className="bingeup-context-hint"
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+            }}
+          >
+            <Button
+              type="text"
+              size="small"
+              icon={
+                <HugeIcon
+                  icon={contextTranslationHintOpen ? ArrowUp01Icon : ArrowDown01Icon}
+                  size={15}
+                />
+              }
+              aria-expanded={contextTranslationHintOpen}
+              aria-controls={`${ownerId}-context-translation-hint`}
+              disabled={done}
+              onClick={() => {
+                setContextTranslationHint((current) => ({
+                  questionId: question.id,
+                  open: !(current.questionId === question.id && current.open),
+                }));
+              }}
+            >
+              {contextTranslationHintOpen ? '收起中文提示' : '查看中文提示'}
+            </Button>
+            {contextTranslationHintOpen && (
+              <p
+                id={`${ownerId}-context-translation-hint`}
+                className="bingeup-context-hint__text"
+                role="note"
+                lang="zh-CN"
+              >
+                {availableContextTranslationHint}
+              </p>
+            )}
           </div>
         )}
         {item.kind === 'spelling-question' ? (

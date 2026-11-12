@@ -8,6 +8,7 @@ import type {
   Question,
   ReviewLogRecord,
   ReviewRating,
+  SenseQuestionPlan,
   SelfRatedLevel,
   SpellingQuestion,
   SpellingSubmission,
@@ -87,6 +88,27 @@ function nextShortTermStep(step: number, plan: WordQuestionPlan): number | undef
 /** 返回当前步骤之前最近的可用题型；英选中始终可用。 */
 function previousShortTermStep(step: number, plan: WordQuestionPlan): number {
   return step > 1 && plan.zhToEn ? 1 : 0;
+}
+
+interface SelectedSensePlan {
+  plan: SenseQuestionPlan;
+  senseIndex: number;
+}
+
+/** 长期复习按调度次数轮换主释义；短期和验证题固定使用首义。 */
+function selectSensePlan(card: CardRecord, plan: WordQuestionPlan): SelectedSensePlan {
+  const additional = plan.additionalSensePlans ?? [];
+  const senseIndex =
+    card.stage === 'long-term' && additional.length > 0
+      ? (card.schedulerState?.reps ?? 0) % (additional.length + 1)
+      : 0;
+  if (senseIndex === 0) return { plan, senseIndex };
+
+  const selected = additional[senseIndex - 1];
+  if (!selected) {
+    throw new ContentUnavailableError(card.wordId, `缺少第 ${senseIndex + 1} 个主释义题组`);
+  }
+  return { plan: selected, senseIndex };
 }
 
 /** 同一题已完成提交的幂等窗口，覆盖重复按钮和迟到的重复消息。 */
@@ -870,16 +892,19 @@ export class LearningService {
     card: CardRecord,
     allowSpelling: boolean = false,
   ): Promise<Question> {
-    const [targetWord, plan] = await Promise.all([
+    const [targetWord, wordPlan] = await Promise.all([
       this.deps.words.getWord(card.wordId),
       this.getRequiredQuestionPlan(card),
     ]);
     if (!targetWord) {
       throw new ContentUnavailableError(card.wordId, `学习卡引用的词条不存在：${card.wordId}`);
     }
+    const selected = selectSensePlan(card, wordPlan);
     const shortTermStep = card.stage === 'short-term' ? (card.shortTermStep ?? 0) : 0;
     const cardLogs =
-      (card.stage === 'short-term' || card.stage === 'long-term') && allowSpelling && plan.spelling
+      (card.stage === 'short-term' || card.stage === 'long-term') &&
+      allowSpelling &&
+      selected.plan.spelling
         ? await this.deps.logs.getByCardId(card.id)
         : [];
     const hasShortTermSpelling =
@@ -891,16 +916,24 @@ export class LearningService {
     const spellingAvailable =
       allowSpelling &&
       (card.stage === 'short-term' ? !hasShortTermSpelling : lastLog?.questionType !== 'spelling');
-    return this.makePlannedQuestion(card, targetWord, plan, spellingAvailable, shortTermStep);
+    return this.makePlannedQuestion(
+      card,
+      targetWord,
+      selected.plan,
+      spellingAvailable,
+      shortTermStep,
+      selected.senseIndex,
+    );
   }
 
   /** 只读取已检查的固定题组，并按题型顺序回退。 */
   private async makePlannedQuestion(
     card: CardRecord,
     targetWord: WordRecord,
-    plan: WordQuestionPlan,
+    plan: SenseQuestionPlan,
     allowSpelling: boolean,
     shortTermStep: number,
+    senseIndex: number,
   ): Promise<Question> {
     const desired = chooseQuestionType(card.stage, card.schedulerState?.reps, shortTermStep);
     const shortTermSpelling =
@@ -908,7 +941,7 @@ export class LearningService {
       (shortTermStep === 2 || (shortTermStep === 1 && !plan.contextChoice));
     const longTermSpelling = card.stage === 'long-term';
     if (allowSpelling && plan.spelling && (shortTermSpelling || longTermSpelling)) {
-      return generatePlannedSpelling(targetWord, plan, card.id);
+      return generatePlannedSpelling(targetWord, plan, card.id, senseIndex);
     }
 
     const referencedIds = new Set<string>();
@@ -921,12 +954,21 @@ export class LearningService {
 
     const tryContext = () =>
       plan.contextChoice
-        ? generatePlannedContextChoice(targetWord, plan, wordsById, card.id, this.random)
+        ? generatePlannedContextChoice(
+            targetWord,
+            plan,
+            wordsById,
+            card.id,
+            this.random,
+            senseIndex,
+          )
         : null;
     const tryZhToEn = () =>
-      plan.zhToEn ? generatePlannedZhToEn(targetWord, plan, wordsById, card.id, this.random) : null;
+      plan.zhToEn
+        ? generatePlannedZhToEn(targetWord, plan, wordsById, card.id, this.random, senseIndex)
+        : null;
     const tryEnToZh = () =>
-      generatePlannedEnToZh(targetWord, plan, wordsById, card.id, this.random);
+      generatePlannedEnToZh(targetWord, plan, wordsById, card.id, this.random, senseIndex);
 
     if (desired === 'context-choice') {
       return tryContext() ?? tryZhToEn() ?? tryEnToZh();

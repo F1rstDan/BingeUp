@@ -1,6 +1,6 @@
 import { useId, useRef, type ReactNode } from 'react';
 import { Button } from 'animal-island-ui';
-import { VolumeHighIcon } from '@hugeicons/core-free-icons';
+import { ArrowLeft01Icon, ArrowRight01Icon, VolumeHighIcon } from '@hugeicons/core-free-icons';
 import { HugeIcon } from '@/ui/icons/HugeIcon';
 import { useLocalSpeech, type LocalSpeechStatus } from '@/ui/speech/local-speech';
 
@@ -81,17 +81,20 @@ export function SpeechControls({
 }
 
 /**
- * 整块可朗读的例句气泡。文字与译文放在同一个普通容器内，不嵌套按钮；
- * 鼠标选择文字时不触发朗读，Enter/Space 只在整块区域上切换朗读状态。
+ * 可朗读的双语文本卡片。翻页按钮与朗读区域分开，拖选文本不触发朗读。
  */
 export function ExampleSpeechPanel({
   ownerId,
   exampleText,
+  kind = '例句',
+  pagination,
   disabled = false,
   children,
 }: {
   ownerId: string;
   exampleText: string;
+  kind?: '例句' | '英文释义';
+  pagination?: { meaning: string; index: number; total: number; onChange: (index: number) => void };
   disabled?: boolean;
   children: ReactNode;
 }) {
@@ -105,6 +108,11 @@ export function ExampleSpeechPanel({
     if (active) speech.stop();
     else speech.speak(exampleText, 'example');
   };
+  const turn = (step: number): void => {
+    if (!pagination || disabled) return;
+    if (speech.state.ownerId === ownerId && speech.state.label === 'example') speech.stop();
+    pagination.onChange((pagination.index + step + pagination.total) % pagination.total);
+  };
 
   return (
     <div
@@ -112,13 +120,39 @@ export function ExampleSpeechPanel({
       data-voice-name={speech.state.voiceName ?? undefined}
       data-preferred-voice={speech.state.preferredVoiceName}
     >
+      {pagination && (
+        <div className="bingeup-example-pager">
+          <span className="bingeup-example-pager__title" aria-live="polite">
+            {kind}
+            {pagination.meaning && ` · ${pagination.meaning}`}
+          </span>
+          <div
+            className="bingeup-example-pager__navigation"
+            role="group"
+            aria-label="阅读翻页"
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+            }}
+          >
+            <button type="button" aria-label="上一页" disabled={disabled} onClick={() => turn(-1)}>
+              <HugeIcon icon={ArrowLeft01Icon} size={16} />
+            </button>
+            <span aria-live="polite">
+              {pagination.index + 1}/{pagination.total}
+            </span>
+            <button type="button" aria-label="下一页" disabled={disabled} onClick={() => turn(1)}>
+              <HugeIcon icon={ArrowRight01Icon} size={16} />
+            </button>
+          </div>
+        </div>
+      )}
       <div
         ref={actionRef}
         className="bingeup-example-action"
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-pressed={active}
-        aria-label={active ? '停止朗读例句' : '朗读例句'}
+        aria-label={`${active ? '停止' : ''}朗读${kind}`}
         aria-describedby={contentId}
         aria-disabled={disabled || undefined}
         onClick={() => {
@@ -190,6 +224,27 @@ export const SPEECH_CONTROLS_CSS = `
     padding: 9px 11px; border-radius: var(--animal-border-radius-lg);
     cursor: pointer; outline: none; user-select: text;
     transition: background var(--animal-motion-duration-fast) var(--animal-motion-ease);
+  }
+  .bingeup-example-pager {
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    padding: 3px 8px 0 11px; color: var(--animal-text-color-secondary);
+    font-size: var(--animal-font-size-sm); line-height: 1.35;
+  }
+  .bingeup-example-pager__title { min-width: 0; overflow-wrap: anywhere; }
+  .bingeup-example-pager__navigation {
+    display: inline-flex; flex: none; align-items: center; gap: 3px; font-variant-numeric: tabular-nums;
+  }
+  .bingeup-example-pager__navigation button {
+    display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
+    border: 0; border-radius: var(--animal-border-radius-sm); background: transparent;
+    color: inherit; cursor: pointer;
+  }
+  .bingeup-example-pager__navigation button:disabled { cursor: default; opacity: 0.6; }
+  .bingeup-example-pager__navigation button:not(:disabled):hover {
+    background: color-mix(in srgb, var(--animal-bg-color-secondary) 84%, var(--animal-primary-color));
+  }
+  .bingeup-example-pager__navigation button:focus-visible {
+    outline: 2px solid var(--animal-primary-color); outline-offset: -2px;
   }
   .bingeup-example-action:hover {
     background: color-mix(in srgb, var(--animal-bg-color-secondary) 88%, var(--animal-primary-color));

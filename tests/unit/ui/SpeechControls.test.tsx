@@ -95,6 +95,35 @@ describe('SpeechControls', () => {
     expect(speechMock.speak).not.toHaveBeenCalled();
   });
 
+  it('翻页会停止旧页朗读，随后朗读当前页的英文', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <ExampleSpeechPanel
+        ownerId="owner"
+        exampleText="Plants absorb sunlight."
+        pagination={{ meaning: '吸收', index: 0, total: 2, onChange }}
+      >
+        <p>Plants absorb sunlight.</p>
+      </ExampleSpeechPanel>,
+    );
+    speechMock.state.ownerId = 'owner';
+    speechMock.state.label = 'example';
+
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    expect(speechMock.stop).toHaveBeenCalledOnce();
+    expect(onChange).toHaveBeenCalledWith(1);
+    expect(speechMock.speak).not.toHaveBeenCalled();
+
+    rerender(
+      <ExampleSpeechPanel ownerId="owner" exampleText="To take something in." kind="英文释义">
+        <p>To take something in.</p>
+        <p>将某物吸收进去。</p>
+      </ExampleSpeechPanel>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '朗读英文释义' }));
+    expect(speechMock.speak).toHaveBeenCalledWith('To take something in.', 'example');
+  });
+
   it('拖选例句文字不会误触朗读', () => {
     const { container } = render(
       <ExampleSpeechPanel ownerId="owner" exampleText="Plants absorb sunlight.">

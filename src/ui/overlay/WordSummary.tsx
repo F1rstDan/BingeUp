@@ -1,5 +1,7 @@
-import { Tag } from 'animal-island-ui';
-import { VolumeHighIcon } from '@hugeicons/core-free-icons';
+import { useId, useState } from 'react';
+import { Button, Tag } from 'animal-island-ui';
+import { ArrowDown01Icon, ArrowUp01Icon, VolumeHighIcon } from '@hugeicons/core-free-icons';
+import type { PrimarySense, SenseDetails } from '@/types';
 import { HugeIcon } from '@/ui/icons/HugeIcon';
 import { useLocalSpeech } from '@/ui/speech/local-speech';
 import { ExampleSpeechPanel } from '@/ui/speech/SpeechControls';
@@ -9,13 +11,14 @@ export interface WordSummaryMeaning {
   meaningZh: string;
 }
 
-export interface WordSummaryData {
+export interface WordSummaryData extends SenseDetails {
   word: string;
   phonetic?: string;
   partOfSpeech: string[];
   meanings: string[];
   exampleSentence?: string;
   exampleTranslation?: string;
+  additionalPrimarySenses?: PrimarySense[];
   secondaryMeanings?: WordSummaryMeaning[];
 }
 
@@ -91,6 +94,95 @@ export function PronunciationTag({
   );
 }
 
+function hasVisibleSenseDetails(details: SenseDetails): boolean {
+  return Boolean(
+    details.usageTipZh?.trim() ||
+    details.collocations?.some(
+      (collocation) => collocation.en.trim() !== '' || collocation.zh.trim() !== '',
+    ),
+  );
+}
+
+function DetailsList({ details }: { details: SenseDetails }): JSX.Element | null {
+  const collocations =
+    details.collocations?.filter(
+      (collocation) => collocation.en.trim() !== '' || collocation.zh.trim() !== '',
+    ) ?? [];
+  const usageTipZh = details.usageTipZh?.trim();
+
+  if (collocations.length === 0 && !usageTipZh) return null;
+
+  return (
+    <dl className="bingeup-sense-details">
+      {collocations.length > 0 && (
+        <div className="bingeup-sense-details__item">
+          <dt>常见搭配</dt>
+          <dd>
+            {collocations.map((collocation, index) => (
+              <span
+                className="bingeup-collocation"
+                key={`${collocation.en}:${collocation.zh}:${index}`}
+              >
+                <span lang="en">{collocation.en}</span>
+                {collocation.zh && <span>{collocation.zh}</span>}
+              </span>
+            ))}
+          </dd>
+        </div>
+      )}
+      {usageTipZh && (
+        <div className="bingeup-sense-details__item">
+          <dt>用法提示</dt>
+          <dd>{usageTipZh}</dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
+interface ReadingPage {
+  kind: '例句' | '英文释义';
+  meaning: string;
+  text: string;
+  translation?: string;
+}
+
+function WordReadingPanel({
+  ownerId,
+  pages,
+  disabled,
+}: {
+  ownerId: string;
+  pages: ReadingPage[];
+  disabled: boolean;
+}) {
+  const [index, setIndex] = useState(0);
+  const page = pages[index] ?? pages[0];
+  if (!page) return null;
+
+  return (
+    <ExampleSpeechPanel
+      ownerId={ownerId}
+      exampleText={page.text}
+      kind={page.kind}
+      disabled={disabled}
+      pagination={
+        pages.length > 1
+          ? { meaning: page.meaning, index, total: pages.length, onChange: setIndex }
+          : undefined
+      }
+    >
+      <p
+        className={page.kind === '例句' ? 'bingeup-example' : 'bingeup-example bingeup-definition'}
+        lang="en"
+      >
+        {page.text}
+      </p>
+      {page.translation && <p className="bingeup-example-translation">{page.translation}</p>}
+    </ExampleSpeechPanel>
+  );
+}
+
 /** 单词卡标准组合；各界面按需隐藏单词、含义、例句或其他义项。 */
 export function WordSummary({
   ownerId,
@@ -100,6 +192,7 @@ export function WordSummary({
   showMeaning = true,
   showPronunciation = true,
   showExample = true,
+  showExampleInDetails = false,
   showSecondary = true,
   wordClassName = 'bingeup-word-summary__word',
   className = '',
@@ -111,11 +204,52 @@ export function WordSummary({
   showMeaning?: boolean;
   showPronunciation?: boolean;
   showExample?: boolean;
+  /** 将当前义项例句收进“词条详情”，保持摘要默认紧凑。 */
+  showExampleInDetails?: boolean;
   showSecondary?: boolean;
   wordClassName?: string;
   className?: string;
 }): JSX.Element {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsId = useId();
   const secondary = data.secondaryMeanings ?? [];
+  const additionalPrimarySenses = data.additionalPrimarySenses?.slice(0, 2) ?? [];
+  const primarySenses = [
+    { ...data, partOfSpeech: data.partOfSpeech.join('/'), meaningZh: data.meanings.join('；') },
+    ...additionalPrimarySenses,
+  ];
+  const byPartOfSpeech = new Map<string, typeof primarySenses>();
+  for (const sense of primarySenses) {
+    const group = byPartOfSpeech.get(sense.partOfSpeech) ?? [];
+    group.push(sense);
+    byPartOfSpeech.set(sense.partOfSpeech, group);
+  }
+  const groups = [...byPartOfSpeech];
+  const pages: ReadingPage[] = [];
+  for (const sense of groups.flatMap(([, senses]) => senses)) {
+    if (sense.exampleSentence) {
+      pages.push({
+        kind: '例句',
+        meaning: sense.meaningZh,
+        text: sense.exampleSentence,
+        translation: sense.exampleTranslation,
+      });
+    }
+    if (sense.definitionEn) {
+      pages.push({
+        kind: '英文释义',
+        meaning: sense.meaningZh,
+        text: sense.definitionEn,
+        translation: sense.definitionTranslationZh,
+      });
+    }
+  }
+  const currentHasDetails = hasVisibleSenseDetails(data);
+  const additionalSensesWithDetails = additionalPrimarySenses.filter(hasVisibleSenseDetails);
+  const hasExampleInDetails = !showExample && showExampleInDetails && pages.length > 0;
+  const hasDetails =
+    currentHasDetails || hasExampleInDetails || additionalSensesWithDetails.length > 0;
+
   return (
     <section className={`bingeup-word-summary ${className}`.trim()}>
       {showWord && (
@@ -124,10 +258,25 @@ export function WordSummary({
         </h2>
       )}
       {(showMeaning || showPronunciation) && (
-        <div className="bingeup-word-summary__meaning-row">
-          {showMeaning && data.partOfSpeech.length > 0 && <PosTag parts={data.partOfSpeech} />}
+        <div
+          className="bingeup-word-summary__meaning-row"
+          role={showMeaning ? 'group' : undefined}
+          aria-label={showMeaning ? '主释义' : undefined}
+        >
           {showMeaning && (
-            <span className="bingeup-word-summary__meaning">{data.meanings.join('；')}</span>
+            <span className="bingeup-word-summary__meaning">
+              {groups.map(([partOfSpeech, senses], index) => (
+                <span key={partOfSpeech}>
+                  {index > 0 && '； '}
+                  {partOfSpeech && (
+                    <>
+                      <PosTag parts={partOfSpeech.split('/')} />{' '}
+                    </>
+                  )}
+                  {senses.map((sense) => sense.meaningZh).join('；')}
+                </span>
+              ))}
+            </span>
           )}
           {showPronunciation && (
             <PronunciationTag
@@ -139,23 +288,12 @@ export function WordSummary({
           )}
         </div>
       )}
-      {showExample && data.exampleSentence && (
-        <ExampleSpeechPanel
-          ownerId={ownerId}
-          exampleText={data.exampleSentence}
-          disabled={disabled}
-        >
-          <p className="bingeup-example" lang="en">
-            {data.exampleSentence}
-          </p>
-          {data.exampleTranslation && (
-            <p className="bingeup-example-translation">{data.exampleTranslation}</p>
-          )}
-        </ExampleSpeechPanel>
+      {showExample && pages.length > 0 && (
+        <WordReadingPanel ownerId={ownerId} pages={pages} disabled={disabled} />
       )}
       {showSecondary && secondary.length > 0 && (
         <p className="bingeup-secondary">
-          <span className="bingeup-secondary-label">其他常见义</span>
+          <span className="bingeup-secondary-label">补充义项</span>
           {secondary.map((meaning, index) => (
             <span
               className="bingeup-secondary-item"
@@ -171,6 +309,40 @@ export function WordSummary({
             </span>
           ))}
         </p>
+      )}
+      {showMeaning && hasDetails && (
+        <div className="bingeup-word-summary__details-toggle">
+          <Button
+            type="text"
+            size="small"
+            icon={<HugeIcon icon={detailsOpen ? ArrowUp01Icon : ArrowDown01Icon} size={15} />}
+            aria-expanded={detailsOpen}
+            aria-controls={detailsId}
+            disabled={disabled}
+            onClick={() => setDetailsOpen((open) => !open)}
+          >
+            {detailsOpen ? '收起词条详情' : '词条详情'}
+          </Button>
+        </div>
+      )}
+      {showMeaning && detailsOpen && hasDetails && (
+        <div className="bingeup-word-summary__details" id={detailsId}>
+          {hasExampleInDetails && (
+            <WordReadingPanel ownerId={ownerId} pages={pages} disabled={disabled} />
+          )}
+          <DetailsList details={data} />
+          {additionalSensesWithDetails.map((sense, index) => (
+            <div
+              className="bingeup-word-summary__additional-details"
+              key={`${sense.partOfSpeech}:${sense.meaningZh}:details:${index}`}
+            >
+              <p className="bingeup-word-summary__additional-details-title">
+                <span>{sense.partOfSpeech}</span> {sense.meaningZh}
+              </p>
+              <DetailsList details={sense} />
+            </div>
+          ))}
+        </div>
       )}
     </section>
   );
@@ -191,6 +363,7 @@ export const WORD_SUMMARY_CSS = `
   .bingeup-word-summary__meaning { min-width: 0; }
   .bingeup-pos-tooltip { display: inline-flex; flex: none; align-items: center; }
   .bingeup-pos-tag { line-height: 1; }
+  .bingeup-definition { font-style: normal; }
   .bingeup-pronunciation-wrap {
     display: inline-flex; flex: none; align-items: center; padding: 0; border: 0;
     appearance: none; background: transparent; color: inherit; font: inherit;
@@ -228,5 +401,53 @@ export const WORD_SUMMARY_CSS = `
   .bingeup-secondary-pos { margin-right: 3px; font-weight: 700; }
   .bingeup-secondary-separator {
     margin-left: var(--animal-spacing-xs); color: var(--animal-text-color-secondary);
+  }
+  .bingeup-word-summary__details-toggle {
+    display: flex; justify-content: center; margin: calc(var(--animal-spacing-xs) * -1) 0 0;
+  }
+  .bingeup-word-summary__details-toggle button { box-shadow: none; }
+  .bingeup-word-summary__details-toggle button:focus-visible {
+    outline: 2px solid var(--animal-primary-color); outline-offset: 2px;
+  }
+  .bingeup-word-summary__details {
+    display: grid; gap: var(--animal-spacing-md); width: 100%; margin-top: var(--animal-spacing-sm);
+    padding-top: var(--animal-spacing-sm); border-top: 1px dashed var(--animal-border-color-light);
+    text-align: left;
+  }
+  .bingeup-word-summary__additional-details {
+    display: grid; gap: var(--animal-spacing-xs); min-width: 0;
+  }
+  .bingeup-word-summary__additional-details-title {
+    margin: 0; color: var(--animal-text-color-secondary); font-size: 13px;
+    font-weight: 700; line-height: 1.5; overflow-wrap: anywhere;
+  }
+  .bingeup-sense-details { display: grid; gap: var(--animal-spacing-sm); margin: 0; }
+  .bingeup-sense-details__item { display: grid; gap: 2px; min-width: 0; }
+  .bingeup-sense-details dt {
+    color: color-mix(in srgb, var(--animal-text-color-secondary) 82%, transparent);
+    font-size: 12px; font-weight: 700; line-height: 1.4;
+  }
+  .bingeup-sense-details dd {
+    margin: 0; color: var(--animal-text-color); font-size: 14px; line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+  .bingeup-collocation {
+    display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px;
+    margin: 0 var(--animal-spacing-sm) 4px 0;
+  }
+  .bingeup-collocation > span:last-child { color: var(--animal-text-color-secondary); }
+  .bingeup-context-hint { display: grid; justify-items: center; gap: var(--animal-spacing-xs); margin: calc(var(--animal-spacing-xs) * -1) 0 var(--animal-spacing-md); }
+  .bingeup-context-hint button { box-shadow: none; }
+  .bingeup-context-hint button:focus-visible { outline: 2px solid var(--animal-primary-color); outline-offset: 2px; }
+  .bingeup-context-hint__text {
+    margin: 0; padding: var(--animal-spacing-sm) var(--animal-spacing-md);
+    border: 1px dashed var(--animal-border-color-light); border-radius: var(--animal-border-radius-sm);
+    background: var(--animal-bg-color-secondary); color: var(--animal-text-color);
+    font-size: 14px; line-height: 1.5; text-align: center; overflow-wrap: anywhere;
+  }
+  .bingeup-sense-example {
+    margin: calc(var(--animal-spacing-xs) * -1) 0 var(--animal-spacing-md);
+    color: var(--animal-text-color-secondary); font-size: 14px; font-style: italic;
+    line-height: 1.5; text-align: center; overflow-wrap: anywhere;
   }
 `;

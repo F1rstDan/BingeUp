@@ -19,6 +19,7 @@ import type {
   ReviewLogRecord,
   ReviewRating,
   SchedulerState,
+  SenseQuestionPlan,
   SpellingQuestion,
   SubmissionResult,
   WordQuestionPlan,
@@ -3180,5 +3181,259 @@ describe('LearningService — 多标签并发一致性（Issue #19 AC2/AC4）', 
     const logs = await env.logs.getAll();
     expect(logs).toHaveLength(1);
     expect(logs[0]!.cardId).toBe(question.cardId);
+  });
+});
+
+describe('LearningService — 多主释义长期轮换', () => {
+  const MULTI_SENSE_WORD: WordRecord = {
+    ...makeWord('w-abandon', '放弃；遗弃'),
+    definitionEn: 'to leave someone or something behind',
+    additionalPrimarySenses: [
+      {
+        partOfSpeech: 'n.',
+        meaningZh: '放任；无拘无束',
+        exampleSentence: 'She danced with abandon.',
+        exampleTranslation: '她尽情地跳舞。',
+        surfaceFormInExample: 'abandon',
+        definitionEn: 'freedom from restraint or worry',
+        usageTipZh: '常用于 with abandon 这一搭配。',
+      },
+      {
+        partOfSpeech: 'v.',
+        meaningZh: '离开；舍弃',
+        exampleSentence: 'They abandoned the old house.',
+        exampleTranslation: '他们舍弃了那所旧房子。',
+        surfaceFormInExample: 'abandoned',
+      },
+    ],
+  };
+
+  function makeSensePlan(overrides: Partial<SenseQuestionPlan> = {}): SenseQuestionPlan {
+    const base = makePlan(MULTI_SENSE_WORD);
+    return {
+      enToZh: base.enToZh,
+      zhToEn: base.zhToEn,
+      contextChoice: base.contextChoice,
+      spelling: base.spelling,
+      ...overrides,
+    };
+  }
+
+  const DEFAULT_PLAN: WordQuestionPlan = {
+    ...makePlan(MULTI_SENSE_WORD),
+    additionalSensePlans: [makeSensePlan(), makeSensePlan()],
+  };
+
+  class MultiSenseWordBank extends FakeWordBank {
+    constructor(private readonly plan: WordQuestionPlan = DEFAULT_PLAN) {
+      super();
+    }
+
+    override async getWord(wordId: string): Promise<WordRecord | null> {
+      return wordId === MULTI_SENSE_WORD.id ? MULTI_SENSE_WORD : super.getWord(wordId);
+    }
+
+    override async getQuestionPlan(wordId: string): Promise<WordQuestionPlan | null> {
+      return wordId === MULTI_SENSE_WORD.id ? this.plan : super.getQuestionPlan(wordId);
+    }
+  }
+
+  function dueLongTermCard(reps: number, now: number): CardRecord {
+    return {
+      id: 'card-multi-sense',
+      wordId: MULTI_SENSE_WORD.id,
+      deckId: DECK.id,
+      stage: 'long-term',
+      origin: 'accepted-new',
+      createdAt: now - 5 * MS_PER_DAY,
+      updatedAt: now - MS_PER_DAY,
+      nextReviewAt: now - 1,
+      schedulerState: {
+        stability: 3,
+        difficulty: 5,
+        reps,
+        lapses: 0,
+        state: 2,
+        scheduledDays: 3,
+        learningSteps: 0,
+        lastReviewAt: now - MS_PER_DAY,
+      },
+    };
+  }
+
+  it('按 reps 稳定轮换三个主释义，始终使用同一张学习卡', async () => {
+    const now = 1_000_000;
+    const cards = new FakeCardRepository();
+    const card = dueLongTermCard(0, now);
+    await cards.save(card);
+    const { service } = makeService({ cards, words: new MultiSenseWordBank(), now });
+    const expected = [
+      { reps: 0, type: 'zh-to-en', meaning: '放弃；遗弃' },
+      { reps: 1, type: 'zh-to-en', meaning: '放任；无拘无束' },
+      { reps: 2, type: 'context-choice', meaning: '离开；舍弃' },
+      { reps: 3, type: 'context-choice', meaning: '放弃；遗弃' },
+    ] as const;
+
+    for (const step of expected) {
+      const current = await cards.getById(card.id);
+      await cards.save({
+        ...current!,
+        schedulerState: { ...current!.schedulerState!, reps: step.reps },
+      });
+      const question = questionOf(await service.getNextItem());
+
+      expect(question.cardId).toBe(card.id);
+      expect(question.wordId).toBe(MULTI_SENSE_WORD.id);
+      expect(question.type).toBe(step.type);
+      expect(question.explanation.meanings).toEqual([step.meaning]);
+    }
+    await expect(cards.getAll()).resolves.toHaveLength(1);
+  });
+
+  it('语境题使用选中义项的表层词形，并附该义项的中文提示', async () => {
+    const now = 1_000_000;
+    const cards = new FakeCardRepository();
+    await cards.save(dueLongTermCard(2, now));
+    const contextChoice = {
+      ...DEFAULT_PLAN.additionalSensePlans![1]!.contextChoice!,
+      translationHint: '他们舍弃了那所____。',
+    };
+    const plan: WordQuestionPlan = {
+      ...DEFAULT_PLAN,
+      additionalSensePlans: [
+        DEFAULT_PLAN.additionalSensePlans![0]!,
+        makeSensePlan({ contextChoice }),
+      ],
+    };
+    const { service } = makeService({ cards, words: new MultiSenseWordBank(plan), now });
+    const question = questionOf(await service.getNextItem());
+
+    expect(question.prompt).toBe('They ____ the old house.');
+    expect(question.options[question.correctIndex]).toBe('abandoned');
+    expect(question.contextTranslationHint).toBe('他们舍弃了那所____。');
+    expect(question.senseExample).toBeUndefined();
+    expect(question.explanation).toMatchObject({
+      partOfSpeech: ['v.'],
+      meanings: ['离开；舍弃'],
+      exampleSentence: 'They abandoned the old house.',
+    });
+  });
+
+  it('选中义项缺少语境题时只回退到该义项的中选英', async () => {
+    const now = 1_000_000;
+    const cards = new FakeCardRepository();
+    await cards.save(dueLongTermCard(2, now));
+    const plan: WordQuestionPlan = {
+      ...DEFAULT_PLAN,
+      additionalSensePlans: [
+        DEFAULT_PLAN.additionalSensePlans![0]!,
+        makeSensePlan({ contextChoice: null }),
+      ],
+    };
+    const { service } = makeService({ cards, words: new MultiSenseWordBank(plan), now });
+    const question = questionOf(await service.getNextItem());
+
+    expect(question.type).toBe('zh-to-en');
+    expect(question.prompt).toBe('离开；舍弃');
+    expect(question.explanation.meanings).toEqual(['离开；舍弃']);
+  });
+
+  it('拼写切换只读取当前选中义项的计划', async () => {
+    const now = 1_000_000;
+    const cards = new FakeCardRepository();
+    await cards.save(dueLongTermCard(1, now));
+    const noSelectedSpelling: WordQuestionPlan = {
+      ...DEFAULT_PLAN,
+      additionalSensePlans: [makeSensePlan({ spelling: null }), makeSensePlan()],
+    };
+    const first = makeService({
+      cards,
+      words: new MultiSenseWordBank(noSelectedSpelling),
+      now,
+      random: () => 0,
+    });
+
+    const choice = questionOf(await first.service.getNextItem({ allowSpelling: true }));
+    expect(choice.type).toBe('zh-to-en');
+    expect(choice.prompt).toBe('放任；无拘无束');
+
+    const spellingPlan: WordQuestionPlan = {
+      ...DEFAULT_PLAN,
+      additionalSensePlans: [
+        makeSensePlan({ spelling: { prefixLength: 1, checkedContentHash: 'sense-spelling' } }),
+        makeSensePlan(),
+      ],
+    };
+    const second = makeService({
+      cards,
+      words: new MultiSenseWordBank(spellingPlan),
+      now,
+      random: () => 0,
+    });
+    const spelling = spellingQuestionOf(await second.service.getNextItem({ allowSpelling: true }));
+
+    expect(spelling.prompt).toBe('放任；无拘无束');
+    expect(spelling.hint).toMatchObject({
+      partOfSpeech: 'n.',
+      exampleSentence: 'She danced with ____.',
+    });
+    expect(spelling.explanation.meanings).toEqual(['放任；无拘无束']);
+  });
+
+  it('短期学习仍从首义开始，并按原步骤进入中选英', async () => {
+    const now = 1_000_000;
+    const cards = new FakeCardRepository();
+    const card: CardRecord = {
+      id: 'card-short-multi',
+      wordId: MULTI_SENSE_WORD.id,
+      deckId: DECK.id,
+      stage: 'short-term',
+      origin: 'accepted-new',
+      createdAt: now - MS_PER_DAY,
+      updatedAt: now - MS_PER_MIN,
+      nextReviewAt: now - 1,
+      shortTermStep: 0,
+    };
+    await cards.save(card);
+    const env = makeService({ cards, words: new MultiSenseWordBank(), now });
+    const recognition = questionOf(await env.service.getNextItem());
+
+    expect(recognition.type).toBe('en-to-zh');
+    expect(recognition.options[recognition.correctIndex]).toBe('放弃；遗弃');
+    expect(recognition.senseExample).toBe('abandon example.');
+    expect(recognition.explanation.meanings).toEqual(['放弃；遗弃']);
+
+    await env.service.submitAnswer({
+      question: recognition,
+      selectedIndex: recognition.correctIndex,
+      responseTimeMs: 3000,
+      source: 'natural',
+    });
+    env.advance(10 * MS_PER_MIN);
+    const recall = questionOf(await env.service.getNextItem());
+    expect(recall.type).toBe('zh-to-en');
+    expect(recall.prompt).toBe('放弃；遗弃');
+    expect(recall.explanation.meanings).toEqual(['放弃；遗弃']);
+  });
+
+  it('自报认识词验证题仍使用首义', async () => {
+    const now = 1_000_000;
+    const cards = new FakeCardRepository();
+    await cards.save({
+      id: 'card-verification-multi',
+      wordId: MULTI_SENSE_WORD.id,
+      deckId: DECK.id,
+      stage: 'self-reported-known',
+      origin: 'self-reported',
+      createdAt: now - 2 * MS_PER_DAY,
+      updatedAt: now - MS_PER_DAY,
+      nextReviewAt: now - 1,
+    });
+    const { service } = makeService({ cards, words: new MultiSenseWordBank(), now });
+    const question = questionOf(await service.getNextItem());
+
+    expect(question.type).toBe('en-to-zh');
+    expect(question.options[question.correctIndex]).toBe('放弃；遗弃');
+    expect(question.explanation.meanings).toEqual(['放弃；遗弃']);
   });
 });
