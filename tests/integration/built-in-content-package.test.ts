@@ -89,4 +89,30 @@ describe('正式内置内容包', () => {
     expect(contextPlans.length).toBeGreaterThan(0);
     expect(contextPlans.every((plan) => plan.translationHint?.includes('____'))).toBe(true);
   });
+
+  it('每个题组完整，或明确停用不适用的题型', () => {
+    const words = JSON.parse(read('words.json')) as WordRecord[];
+    const questions = JSON.parse(read('questions.json')) as WordQuestionPlan[];
+    const wordsById = new Map(words.map((word) => [word.id, word]));
+    const counts = { senses: 0, enToZh: 0, zhToEn: 0, contextChoice: 0, spelling: 0 };
+    let explicitUnavailable = 0;
+    for (const wordPlan of questions) {
+      const word = wordsById.get(wordPlan.wordId)!;
+      const senses = [word, ...(word.additionalPrimarySenses ?? [])];
+      const plans = [wordPlan, ...(wordPlan.additionalSensePlans ?? [])];
+      expect(plans).toHaveLength(senses.length);
+      for (const plan of plans) {
+        counts.senses += 1;
+        for (const key of ['enToZh', 'zhToEn', 'contextChoice', 'spelling'] as const) {
+          counts[key] += Number(plan[key] !== null);
+          explicitUnavailable += Number(plan[key] === null);
+        }
+      }
+    }
+    expect(counts.enToZh).toBe(counts.senses);
+    expect(counts.zhToEn).toBeGreaterThan(5357);
+    expect(counts.contextChoice).toBeGreaterThan(105);
+    expect(counts.spelling).toBeGreaterThan(110);
+    expect(explicitUnavailable).toBeGreaterThan(0);
+  });
 });

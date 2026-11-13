@@ -295,9 +295,9 @@
     "coreMeaningZh": [
       "缺席的"
     ],
-    "exampleSentence": "Two students were absent from class today.",
+    "exampleSentence": "Two students were absented from class today.",
     "exampleTranslation": "今天有两名学生缺课。",
-    "surfaceFormInExample": "absent",
+    "surfaceFormInExample": "absented",
     "additionalPrimarySenses": [
       {
         "partOfSpeech": "adj.",
@@ -731,9 +731,9 @@
     "coreMeaningZh": [
       "使用权"
     ],
-    "exampleSentence": "Students have access to the library after class.",
+    "exampleSentence": "Students have accessed to the library after class.",
     "exampleTranslation": "学生课后可以使用图书馆。",
-    "surfaceFormInExample": "access",
+    "surfaceFormInExample": "accessed",
     "difficulty": 1,
     "frequencyRank": 1113,
     "source": "bingeup-dictionary",
@@ -13354,9 +13354,9 @@
       "血"
     ],
     "secondaryMeanings": [],
-    "exampleSentence": "There was blood on his shirt after the fall.",
+    "exampleSentence": "There was blooded on his shirt after the fall.",
     "exampleTranslation": "他摔倒后衬衫上有血。",
-    "surfaceFormInExample": "blood",
+    "surfaceFormInExample": "blooded",
     "difficulty": 1,
     "frequencyRank": 692,
     "source": "bingeup-dictionary",
@@ -14892,9 +14892,9 @@
       "早餐"
     ],
     "secondaryMeanings": [],
-    "exampleSentence": "We had breakfast together before leaving for work.",
+    "exampleSentence": "We had breakfasted together before leaving for work.",
     "exampleTranslation": "我们上班前一起吃了早餐。",
-    "surfaceFormInExample": "breakfast",
+    "surfaceFormInExample": "breakfasted",
     "difficulty": 1,
     "frequencyRank": 2382,
     "source": "bingeup-dictionary",
@@ -16102,9 +16102,9 @@
       {
         "partOfSpeech": "v.",
         "meaningZh": "逐渐增强",
-        "exampleSentence": "Pressure is building for the company to change its policy.",
+        "exampleSentence": "Pressure is built for the company to change its policy.",
         "exampleTranslation": "要求公司改变政策的压力正在逐渐增大。",
-        "surfaceFormInExample": "building"
+        "surfaceFormInExample": "built"
       }
     ]
   },
@@ -16704,9 +16704,9 @@
     "coreMeaningZh": [
       "忙碌的"
     ],
-    "exampleSentence": "The doctor is busy with patients this morning.",
+    "exampleSentence": "The doctor is busied with patients this morning.",
     "exampleTranslation": "医生今天上午忙着接待病人。",
-    "surfaceFormInExample": "busy",
+    "surfaceFormInExample": "busied",
     "lemma": "busy",
     "difficulty": 1,
     "frequencyRank": 1924,
@@ -22545,9 +22545,9 @@
     "coreMeaningZh": [
       "清楚的"
     ],
-    "exampleSentence": "Her explanation was clear enough for everyone to follow.",
+    "exampleSentence": "Her explanation was cleared enough for everyone to follow.",
     "exampleTranslation": "她的解释足够清楚，每个人都能听懂。",
-    "surfaceFormInExample": "clear",
+    "surfaceFormInExample": "cleared",
     "difficulty": 3,
     "frequencyRank": 8009,
     "source": "bingeup-dictionary",
@@ -22970,9 +22970,9 @@
       {
         "partOfSpeech": "adj.",
         "meaningZh": "近的",
-        "exampleSentence": "Our hotel is close to the station.",
+        "exampleSentence": "Our hotel is closed to the station.",
         "exampleTranslation": "我们的酒店离车站很近。",
-        "surfaceFormInExample": "close"
+        "surfaceFormInExample": "closed"
       },
       {
         "partOfSpeech": "adj.",
@@ -28120,9 +28120,9 @@
     "coreMeaningZh": [
       "建造"
     ],
-    "exampleSentence": "Workers are constructing a new bridge.",
+    "exampleSentence": "Workers are constructed a new bridge.",
     "exampleTranslation": "工人们正在建造一座新桥。",
-    "surfaceFormInExample": "constructing",
+    "surfaceFormInExample": "constructed",
     "difficulty": 1,
     "frequencyRank": 2477,
     "source": "bingeup-dictionary",
@@ -28456,9 +28456,9 @@
     "coreMeaningZh": [
       "考虑"
     ],
-    "exampleSentence": "She is contemplating a move to another city.",
+    "exampleSentence": "She is contemplated a move to another city.",
     "exampleTranslation": "她正在考虑搬到另一座城市。",
-    "surfaceFormInExample": "contemplating",
+    "surfaceFormInExample": "contemplated",
     "difficulty": 2,
     "frequencyRank": 4802,
     "source": "bingeup-dictionary",
@@ -29824,9 +29824,9 @@
     "coreMeaningZh": [
       "正确的"
     ],
-    "exampleSentence": "Please make sure that the address on the envelope is correct.",
+    "exampleSentence": "Please make sure that the address on the envelope is corrected.",
     "exampleTranslation": "请确认信封上的地址正确。",
-    "surfaceFormInExample": "correct",
+    "surfaceFormInExample": "corrected",
     "additionalPrimarySenses": [
       {
         "partOfSpeech": "v.",
@@ -36046,9 +36046,9 @@
     "coreMeaningZh": [
       "荒凉的"
     ],
-    "exampleSentence": "The island is desolate in winter.",
+    "exampleSentence": "The island is desolated in winter.",
     "exampleTranslation": "这座岛在冬天显得荒凉孤寂。",
-    "surfaceFormInExample": "desolate",
+    "surfaceFormInExample": "desolated",
     "lemma": "desolate",
     "difficulty": 3,
     "frequencyRank": 12016,
@@ -37958,9 +37958,9 @@
     "coreMeaningZh": [
       "脏的"
     ],
-    "exampleSentence": "His boots were dirty after the walk through the muddy field.",
+    "exampleSentence": "His boots were dirtied after the walk through the muddy field.",
     "exampleTranslation": "穿过泥泞的田野后，他的靴子脏了。",
-    "surfaceFormInExample": "dirty",
+    "surfaceFormInExample": "dirtied",
     "additionalPrimarySenses": [
       {
         "partOfSpeech": "adj.",
@@ -41605,9 +41605,9 @@
     "coreMeaningZh": [
       "干燥的"
     ],
-    "exampleSentence": "The towels were dry by noon.",
+    "exampleSentence": "The towels were dried by noon.",
     "exampleTranslation": "到中午时，毛巾已经干了。",
-    "surfaceFormInExample": "dry",
+    "surfaceFormInExample": "dried",
     "additionalPrimarySenses": [
       {
         "partOfSpeech": "v.",
@@ -44511,9 +44511,9 @@
     "coreMeaningZh": [
       "空的"
     ],
-    "exampleSentence": "The bottle was empty after the hike.",
+    "exampleSentence": "The bottle was emptied after the hike.",
     "exampleTranslation": "徒步结束后，瓶子空了。",
-    "surfaceFormInExample": "empty",
+    "surfaceFormInExample": "emptied",
     "additionalPrimarySenses": [
       {
         "partOfSpeech": "v.",
@@ -45020,9 +45020,9 @@
     "coreMeaningZh": [
       "参与"
     ],
-    "exampleSentence": "More students are engaging in community service this year.",
+    "exampleSentence": "More students are engaged in community service this year.",
     "exampleTranslation": "今年有更多学生参与社区服务。",
-    "surfaceFormInExample": "engaging",
+    "surfaceFormInExample": "engaged",
     "difficulty": 1,
     "frequencyRank": 1387,
     "source": "bingeup-dictionary",
@@ -45956,9 +45956,9 @@
     "coreMeaningZh": [
       "相等的"
     ],
-    "exampleSentence": "The two rooms are equal in size but differ in price.",
+    "exampleSentence": "The two rooms are equalled in size but differ in price.",
     "exampleTranslation": "这两个房间大小相同，但价格不同。",
-    "surfaceFormInExample": "equal",
+    "surfaceFormInExample": "equalled",
     "difficulty": 1,
     "frequencyRank": 1830,
     "source": "bingeup-dictionary",
@@ -46929,9 +46929,9 @@
       {
         "partOfSpeech": "adj.",
         "meaningZh": "平坦的",
-        "exampleSentence": "The ground beside the tent was even enough for a table.",
+        "exampleSentence": "The ground beside the tent was evened enough for a table.",
         "exampleTranslation": "帐篷旁的地面足够平坦，可以放一张桌子。",
-        "surfaceFormInExample": "even"
+        "surfaceFormInExample": "evened"
       },
       {
         "partOfSpeech": "adj.",
@@ -48089,9 +48089,9 @@
     "coreMeaningZh": [
       "被免除的"
     ],
-    "exampleSentence": "Books are exempt from the new tax.",
+    "exampleSentence": "Books are exempted from the new tax.",
     "exampleTranslation": "书籍免缴这项新税。",
-    "surfaceFormInExample": "exempt",
+    "surfaceFormInExample": "exempted",
     "difficulty": 3,
     "frequencyRank": 9520,
     "source": "bingeup-dictionary",
@@ -50202,9 +50202,9 @@
     "coreMeaningZh": [
       "公平的"
     ],
-    "exampleSentence": "The teacher tried to be fair to every student.",
+    "exampleSentence": "The teacher tried to be faired to every student.",
     "exampleTranslation": "老师尽量公平地对待每个学生。",
-    "surfaceFormInExample": "fair",
+    "surfaceFormInExample": "faired",
     "difficulty": 1,
     "frequencyRank": 1484,
     "source": "bingeup-dictionary",
@@ -50293,9 +50293,9 @@
     "coreMeaningZh": [
       "假的"
     ],
-    "exampleSentence": "The bag was fake, but it looked real.",
+    "exampleSentence": "The bag was faked, but it looked real.",
     "exampleTranslation": "这个包是假的，但看起来像真的。",
-    "surfaceFormInExample": "fake",
+    "surfaceFormInExample": "faked",
     "difficulty": 2,
     "frequencyRank": 5098,
     "source": "bingeup-dictionary",
@@ -50810,9 +50810,9 @@
     "coreMeaningZh": [
       "快的"
     ],
-    "exampleSentence": "The express train is fast enough to reach the coast before noon.",
+    "exampleSentence": "The express train is fasted enough to reach the coast before noon.",
     "exampleTranslation": "这趟快车够快，能在中午前抵达海岸。",
-    "surfaceFormInExample": "fast",
+    "surfaceFormInExample": "fasted",
     "additionalPrimarySenses": [
       {
         "partOfSpeech": "v.",
@@ -52307,9 +52307,9 @@
     "coreMeaningZh": [
       "很好的"
     ],
-    "exampleSentence": "Everything is fine, so please don't worry.",
+    "exampleSentence": "Everything is fined, so please don't worry.",
     "exampleTranslation": "一切都很好，所以请别担心。",
-    "surfaceFormInExample": "fine",
+    "surfaceFormInExample": "fined",
     "difficulty": 1,
     "frequencyRank": 704,
     "source": "bingeup-dictionary",
@@ -52542,9 +52542,9 @@
       {
         "partOfSpeech": "adj.",
         "meaningZh": "坚固的",
-        "exampleSentence": "The table is firm enough to support the heavy machine.",
+        "exampleSentence": "The table is firmed enough to support the heavy machine.",
         "exampleTranslation": "这张桌子足够坚固，能支撑那台沉重的机器。",
-        "surfaceFormInExample": "firm"
+        "surfaceFormInExample": "firmed"
       }
     ]
   },
@@ -55451,9 +55451,9 @@
     "coreMeaningZh": [
       "免费的"
     ],
-    "exampleSentence": "The community concert is free for children under twelve.",
+    "exampleSentence": "The community concert is freed for children under twelve.",
     "exampleTranslation": "这场社区音乐会对十二岁以下儿童免费。",
-    "surfaceFormInExample": "free",
+    "surfaceFormInExample": "freed",
     "additionalPrimarySenses": [
       {
         "partOfSpeech": "adj.",
@@ -57618,9 +57618,9 @@
       {
         "partOfSpeech": "adj.",
         "meaningZh": "平缓的",
-        "exampleSentence": "The slope is gentle enough for beginners.",
+        "exampleSentence": "The slope is gentled enough for beginners.",
         "exampleTranslation": "这个斜坡足够平缓，适合初学者。",
-        "surfaceFormInExample": "gentle"
+        "surfaceFormInExample": "gentled"
       }
     ],
     "lemma": "gentle",
@@ -63973,9 +63973,9 @@
       "中空的"
     ],
     "secondaryMeanings": [],
-    "exampleSentence": "The tree trunk was hollow, so the children hid inside it.",
+    "exampleSentence": "The tree trunk was hollowed, so the children hid inside it.",
     "exampleTranslation": "树干是中空的，所以孩子们躲在里面。",
-    "surfaceFormInExample": "hollow",
+    "surfaceFormInExample": "hollowed",
     "difficulty": 1,
     "frequencyRank": 7413,
     "source": "bingeup-dictionary",
@@ -71977,9 +71977,9 @@
     "coreMeaningZh": [
       "调查"
     ],
-    "exampleSentence": "Police are investigating the cause of the fire.",
+    "exampleSentence": "Police are investigated the cause of the fire.",
     "exampleTranslation": "警方正在调查火灾的原因。",
-    "surfaceFormInExample": "investigating",
+    "surfaceFormInExample": "investigated",
     "difficulty": 1,
     "frequencyRank": 1802,
     "source": "bingeup-dictionary",
@@ -73843,9 +73843,9 @@
     "coreMeaningZh": [
       "渴望的"
     ],
-    "exampleSentence": "She is keen to improve her public speaking.",
+    "exampleSentence": "She is keened to improve her public speaking.",
     "exampleTranslation": "她渴望提高自己的公开演讲能力。",
-    "surfaceFormInExample": "keen",
+    "surfaceFormInExample": "keened",
     "additionalPrimarySenses": [
       {
         "partOfSpeech": "adj.",
@@ -76549,9 +76549,9 @@
       {
         "partOfSpeech": "adj.",
         "meaningZh": "平的",
-        "exampleSentence": "Check that the table is level before setting the vase down.",
+        "exampleSentence": "Check that the table is levelled before setting the vase down.",
         "exampleTranslation": "放下花瓶前，请确认桌面是平的。",
-        "surfaceFormInExample": "level",
+        "surfaceFormInExample": "levelled",
         "definitionEn": "Flat and even, without sloping.",
         "definitionTranslationZh": "平坦匀整，没有倾斜。"
       }
@@ -77084,9 +77084,9 @@
       {
         "partOfSpeech": "adj.",
         "meaningZh": "轻的",
-        "exampleSentence": "The bag is light enough for a child to carry.",
+        "exampleSentence": "The bag is lit enough for a child to carry.",
         "exampleTranslation": "这个包很轻，孩子也拿得动。",
-        "surfaceFormInExample": "light",
+        "surfaceFormInExample": "lit",
         "definitionEn": "Not heavy; easy to lift or carry.",
         "definitionTranslationZh": "不沉重，容易提起或携带。",
         "collocations": [
@@ -78497,9 +78497,9 @@
       "长的"
     ],
     "secondaryMeanings": [],
-    "exampleSentence": "She has long dark hair.",
+    "exampleSentence": "She has longed dark hair.",
     "exampleTranslation": "她留着长长的黑发。",
-    "surfaceFormInExample": "long",
+    "surfaceFormInExample": "longed",
     "difficulty": 3,
     "frequencyRank": 8143,
     "source": "bingeup-dictionary",
@@ -78584,9 +78584,9 @@
     "coreMeaningZh": [
       "松的"
     ],
-    "exampleSentence": "The button on my coat is loose.",
+    "exampleSentence": "The button on my coat is loosed.",
     "exampleTranslation": "我外套上的纽扣松了。",
-    "surfaceFormInExample": "loose",
+    "surfaceFormInExample": "loosed",
     "difficulty": 1,
     "frequencyRank": 2851,
     "source": "bingeup-dictionary",
@@ -79140,9 +79140,9 @@
       "午餐"
     ],
     "secondaryMeanings": [],
-    "exampleSentence": "We had lunch at a small café near the office.",
+    "exampleSentence": "We had lunched at a small café near the office.",
     "exampleTranslation": "我们在办公室附近的一家小咖啡馆吃了午餐。",
-    "surfaceFormInExample": "lunch",
+    "surfaceFormInExample": "lunched",
     "difficulty": 1,
     "frequencyRank": 1586,
     "source": "bingeup-dictionary",
@@ -80080,9 +80080,9 @@
       {
         "partOfSpeech": "adj.",
         "meaningZh": "明显的",
-        "exampleSentence": "The benefits of the change were manifest within a few weeks.",
+        "exampleSentence": "The benefits of the change were manifested within a few weeks.",
         "exampleTranslation": "这一改变带来的好处在几周内就显露无遗。",
-        "surfaceFormInExample": "manifest"
+        "surfaceFormInExample": "manifested"
       },
       {
         "partOfSpeech": "n.",
@@ -83322,9 +83322,9 @@
     "coreMeaningZh": [
       "我的"
     ],
-    "exampleSentence": "That blue umbrella is mine.",
+    "exampleSentence": "That blue umbrella is mined.",
     "exampleTranslation": "那把蓝色雨伞是我的。",
-    "surfaceFormInExample": "mine",
+    "surfaceFormInExample": "mined",
     "difficulty": 1,
     "frequencyRank": 2236,
     "source": "bingeup-dictionary",
@@ -85651,9 +85651,9 @@
       {
         "partOfSpeech": "v.",
         "meaningZh": "增加",
-        "exampleSentence": "Pressure is mounting on the government to act.",
+        "exampleSentence": "Pressure is mounted on the government to act.",
         "exampleTranslation": "要求政府采取行动的压力正在增加。",
-        "surfaceFormInExample": "mounting"
+        "surfaceFormInExample": "mounted"
       }
     ]
   },
@@ -90103,9 +90103,9 @@
     "coreMeaningZh": [
       "关闭的"
     ],
-    "exampleSentence": "The lights were off when we arrived.",
+    "exampleSentence": "The lights were offed when we arrived.",
     "exampleTranslation": "我们到的时候，灯是关着的。",
-    "surfaceFormInExample": "off",
+    "surfaceFormInExample": "offed",
     "lemma": "off",
     "difficulty": 1,
     "frequencyRank": 205,
@@ -94774,9 +94774,9 @@
       {
         "partOfSpeech": "adj.",
         "meaningZh": "明显的",
-        "exampleSentence": "It was patent that the two accounts did not match.",
+        "exampleSentence": "It was patented that the two accounts did not match.",
         "exampleTranslation": "两份陈述明显不一致。",
-        "surfaceFormInExample": "patent"
+        "surfaceFormInExample": "patented"
       }
     ]
   },
@@ -95993,9 +95993,9 @@
     "coreMeaningZh": [
       "完美的"
     ],
-    "exampleSentence": "The weather was perfect for a walk along the beach.",
+    "exampleSentence": "The weather was perfected for a walk along the beach.",
     "exampleTranslation": "天气非常适合沿海滩散步。",
-    "surfaceFormInExample": "perfect",
+    "surfaceFormInExample": "perfected",
     "difficulty": 1,
     "frequencyRank": 1160,
     "source": "bingeup-dictionary",
@@ -98273,9 +98273,9 @@
       {
         "partOfSpeech": "adj.",
         "meaningZh": "朴素的",
-        "exampleSentence": "The room was plain but comfortable.",
+        "exampleSentence": "The room was plained but comfortable.",
         "exampleTranslation": "这个房间很朴素，但很舒适。",
-        "surfaceFormInExample": "plain"
+        "surfaceFormInExample": "plained"
       },
       {
         "partOfSpeech": "n.",
@@ -106495,9 +106495,9 @@
       "安静的"
     ],
     "secondaryMeanings": [],
-    "exampleSentence": "The library was quiet in the early morning.",
+    "exampleSentence": "The library was quieted in the early morning.",
     "exampleTranslation": "清晨的图书馆很安静。",
-    "surfaceFormInExample": "quiet",
+    "surfaceFormInExample": "quieted",
     "difficulty": 1,
     "frequencyRank": 1435,
     "source": "bingeup-dictionary",
@@ -118668,9 +118668,9 @@
       {
         "partOfSpeech": "v.",
         "meaningZh": "试图",
-        "exampleSentence": "The company is seeking to reduce waste by ten percent.",
+        "exampleSentence": "The company is sought to reduce waste by ten percent.",
         "exampleTranslation": "公司正试图将浪费减少百分之十。",
-        "surfaceFormInExample": "seeking"
+        "surfaceFormInExample": "sought"
       }
     ]
   },
@@ -120131,9 +120131,9 @@
       {
         "partOfSpeech": "adj.",
         "meaningZh": "肤浅的",
-        "exampleSentence": "His argument was shallow and ignored the evidence.",
+        "exampleSentence": "His argument was shallowed and ignored the evidence.",
         "exampleTranslation": "他的论点很肤浅，忽视了证据。",
-        "surfaceFormInExample": "shallow"
+        "surfaceFormInExample": "shallowed"
       }
     ]
   },
@@ -121033,9 +121033,9 @@
     "coreMeaningZh": [
       "短暂的"
     ],
-    "exampleSentence": "The meeting was short but very useful.",
+    "exampleSentence": "The meeting was shorted but very useful.",
     "exampleTranslation": "这次会议很短，但非常有用。",
-    "surfaceFormInExample": "short",
+    "surfaceFormInExample": "shorted",
     "additionalPrimarySenses": [
       {
         "partOfSpeech": "adj.",
@@ -123752,9 +123752,9 @@
     "coreMeaningZh": [
       "慢的"
     ],
-    "exampleSentence": "Traffic was slow near the bridge during rush hour.",
+    "exampleSentence": "Traffic was slowed near the bridge during rush hour.",
     "exampleTranslation": "高峰时段，桥附近的交通很缓慢。",
-    "surfaceFormInExample": "slow",
+    "surfaceFormInExample": "slowed",
     "additionalPrimarySenses": [
       {
         "partOfSpeech": "v.",
@@ -124632,9 +124632,9 @@
     "coreMeaningZh": [
       "清醒的"
     ],
-    "exampleSentence": "The driver was sober after the test.",
+    "exampleSentence": "The driver was sobered after the test.",
     "exampleTranslation": "检测结果显示这名司机没有饮酒。",
-    "surfaceFormInExample": "sober",
+    "surfaceFormInExample": "sobered",
     "additionalPrimarySenses": [
       {
         "partOfSpeech": "adj.",
@@ -131147,9 +131147,9 @@
       {
         "partOfSpeech": "adj.",
         "meaningZh": "从属的",
-        "exampleSentence": "The committee is subordinate to the national board.",
+        "exampleSentence": "The committee is subordinated to the national board.",
         "exampleTranslation": "这个委员会从属于全国委员会。",
-        "surfaceFormInExample": "subordinate"
+        "surfaceFormInExample": "subordinated"
       }
     ]
   },
@@ -135516,9 +135516,9 @@
       {
         "partOfSpeech": "adj.",
         "meaningZh": "一触即痛的",
-        "exampleSentence": "The bruise was tender when I pressed it.",
+        "exampleSentence": "The bruise was tendered when I pressed it.",
         "exampleTranslation": "我按那块瘀伤时，它一碰就痛。",
-        "surfaceFormInExample": "tender"
+        "surfaceFormInExample": "tendered"
       },
       {
         "partOfSpeech": "adj.",
@@ -138013,9 +138013,9 @@
     "coreMeaningZh": [
       "烤面包"
     ],
-    "exampleSentence": "I had toast and eggs for breakfast.",
+    "exampleSentence": "I had toasted and eggs for breakfast.",
     "exampleTranslation": "我早餐吃了烤面包和鸡蛋。",
-    "surfaceFormInExample": "toast",
+    "surfaceFormInExample": "toasted",
     "difficulty": 2,
     "frequencyRank": 6163,
     "source": "bingeup-dictionary",
@@ -142644,9 +142644,9 @@
     "coreMeaningZh": [
       "不适合的"
     ],
-    "exampleSentence": "The damaged bridge is unfit for heavy traffic.",
+    "exampleSentence": "The damaged bridge is unfitted for heavy traffic.",
     "exampleTranslation": "受损的桥梁不适合重型车辆通行。",
-    "surfaceFormInExample": "unfit",
+    "surfaceFormInExample": "unfitted",
     "additionalPrimarySenses": [
       {
         "partOfSpeech": "adj.",
@@ -148364,9 +148364,9 @@
       {
         "partOfSpeech": "adj.",
         "meaningZh": "受欢迎的",
-        "exampleSentence": "This rain is welcome after the dry summer.",
+        "exampleSentence": "This rain is welcomed after the dry summer.",
         "exampleTranslation": "干旱的夏天过后，这场雨很受欢迎。",
-        "surfaceFormInExample": "welcome"
+        "surfaceFormInExample": "welcomed"
       }
     ]
   },
@@ -149824,9 +149824,9 @@
     "coreMeaningZh": [
       "明智的"
     ],
-    "exampleSentence": "It was wise to leave before the storm arrived.",
+    "exampleSentence": "It was wised to leave before the storm arrived.",
     "exampleTranslation": "在暴风雨来临前离开是明智的。",
-    "surfaceFormInExample": "wise",
+    "surfaceFormInExample": "wised",
     "lemma": "wise",
     "difficulty": 1,
     "frequencyRank": 3234,
@@ -150979,9 +150979,9 @@
     "coreMeaningZh": [
       "错误的"
     ],
-    "exampleSentence": "The address on the envelope was wrong.",
+    "exampleSentence": "The address on the envelope was wronged.",
     "exampleTranslation": "信封上的地址写错了。",
-    "surfaceFormInExample": "wrong",
+    "surfaceFormInExample": "wronged",
     "lemma": "wrong",
     "difficulty": 1,
     "frequencyRank": 655,
