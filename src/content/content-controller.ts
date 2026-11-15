@@ -6,7 +6,6 @@ import type {
   LearningItem,
   OverlayAction,
   OverlayMode,
-  PlaybackSnapshot,
   SessionLogRecord,
   SpellingSubmission,
   SubmissionResult,
@@ -14,7 +13,11 @@ import type {
   VideoChangeEvent,
 } from '@/types';
 import { isReady } from '@/cooldown/cooldown-rules';
-import { pauseForInteraction, restore, type VideoPlaybackPort } from '@/video/playback-controller';
+import {
+  holdPlayback,
+  type PlaybackHold,
+  type VideoPlaybackPort,
+} from '@/video/playback-controller';
 import type { StartLearningResponse } from '@/messaging/messages';
 import type { DevCardType, PrepareDevCardResult, DevShowCardResult } from '@/dev-tools/messages';
 import type { LearningFeedbackNoticePort } from '@/content/learning-feedback-notice';
@@ -138,8 +141,6 @@ interface ActiveInteraction {
    * null 时跳过暂停与恢复。
    */
   playback: VideoPlaybackPort | null;
-  /** 播放快照；基础网页模式下为 null。 */
-  snapshot: PlaybackSnapshot | null;
   /** 当前遮罩目标区域。 */
   target: HTMLElement | DOMRect;
   /** 当前遮罩模式。 */
@@ -215,13 +216,6 @@ interface PendingSaveFailure {
   active: ActiveInteraction;
 }
 
-/** Reassert the pause invariant without replacing the original playback snapshot. */
-function pauseIfPlaying(playback: VideoPlaybackPort | null): void {
-  if (playback !== null && !playback.paused && !playback.ended) {
-    playback.pause();
-  }
-}
-
 /**
  * 内容侧学习会话控制器。协调：视频变化 → 触发判定 → 暂停 → 获取学习项目 →
  * 打开遮罩 → 保存答案 →（连续加载下一题 / 关闭并恢复视频）→ 轻量反馈或内联正误。
@@ -237,6 +231,7 @@ export class ContentController {
   private readonly deps: ContentControllerDeps;
   private lastObservedIdentity: string | null = null;
   private active: ActiveInteraction | null = null;
+  private playbackHold: PlaybackHold | null = null;
   private pendingVideoChange: VideoChangeEvent | null = null;
   private triggerInProgress = false;
   private actionInProgress = false;
@@ -276,6 +271,7 @@ export class ContentController {
   stop(): void {
     this.unsubscribe?.();
     this.unsubscribe = null;
+    void this.restorePlayback();
     this.deps.learningFeedbackNotice?.close();
     this.deps.persistenceNotice?.close();
   }
@@ -317,7 +313,7 @@ export class ContentController {
       // 连续模式允许拼写题（受 spellingEnabled 设置控制，Issue #10 AC1）；
       // 不传 excludedWordIds（会话刚开始，无已展示单词）。视频先暂停，避免异步取题期间继续播放。
       const playback = event.video === null ? null : this.deps.videoPortFor(event.video);
-      const snapshot = playback === null ? null : pauseForInteraction(playback);
+      this.holdPlayback(playback);
       let item: LearningItem | null;
       try {
         item = await this.deps.learningService.getNextItem({
@@ -333,29 +329,28 @@ export class ContentController {
             console.error('[BingeUp] 显示内容不可用提示失败', noticeError);
           }
         }
-        if (playback !== null && snapshot !== null) await this.restorePlayback(playback, snapshot);
+        await this.restorePlayback();
         return { ok: false, reason: 'failed' };
       }
       if (item === null) {
-        if (playback !== null && snapshot !== null) await this.restorePlayback(playback, snapshot);
+        await this.restorePlayback();
         return { ok: false, reason: 'no-learning-content' };
       }
-      const target =
-        event.overlayTarget ??
-        (event.video === null ? document.documentElement : event.video.getBoundingClientRect());
+      let target: HTMLElement | DOMRect;
       try {
-        pauseIfPlaying(playback);
+        target =
+          event.overlayTarget ?? event.video?.getBoundingClientRect() ?? document.documentElement;
+        this.playbackHold?.ensurePaused();
         this.deps.learningFeedbackNotice?.close();
         this.deps.overlay.open(item, target, event.overlayMode, { isContinuous: true });
       } catch (error) {
         console.error('[BingeUp] 主动连续学习打开遮罩失败，恢复视频', error);
-        if (playback !== null && snapshot !== null) await this.restorePlayback(playback, snapshot);
+        await this.restorePlayback();
         return { ok: false, reason: 'failed' };
       }
       this.active = {
         identity: event.identity,
         playback,
-        snapshot,
         target,
         overlayMode: event.overlayMode,
         startedAt: this.deps.clock.now(),
@@ -406,49 +401,40 @@ export class ContentController {
     }
 
     // 视频模式：先暂停视频，再获取学习项目。基础网页模式（video === null）：跳过暂停。
-    const hasVideo = event.video !== null;
-    const playback = hasVideo ? this.deps.videoPortFor(event.video!) : null;
-    const snapshot = playback !== null ? pauseForInteraction(playback) : null;
+    const playback = event.video === null ? null : this.deps.videoPortFor(event.video);
+    this.holdPlayback(playback);
 
     // 获取学习项目；无内容则不触发。单题模式不出拼写题。
     let item: LearningItem | null;
     try {
       item = await this.deps.learningService.getNextItem();
     } catch (error) {
-      if (playback !== null && snapshot !== null) {
-        await this.restorePlayback(playback, snapshot);
-      }
+      await this.restorePlayback();
       throw error;
     }
     if (item === null) {
-      if (playback !== null && snapshot !== null) {
-        await this.restorePlayback(playback, snapshot);
-      }
+      await this.restorePlayback();
       this.triggerInProgress = false;
       return;
     }
 
     // 遮罩目标：有视频时用视频区域；基础网页模式用文档根元素（全网页遮罩）。
-    const target =
-      event.overlayTarget ??
-      (event.video !== null ? event.video.getBoundingClientRect() : document.documentElement);
-
+    let target: HTMLElement | DOMRect;
     try {
-      pauseIfPlaying(playback);
+      target =
+        event.overlayTarget ?? event.video?.getBoundingClientRect() ?? document.documentElement;
+      this.playbackHold?.ensurePaused();
       this.deps.learningFeedbackNotice?.close();
       this.deps.overlay.open(item, target, event.overlayMode);
     } catch (error) {
       console.error('[BingeUp] 打开遮罩失败，恢复视频', error);
-      if (playback !== null && snapshot !== null) {
-        await this.restorePlayback(playback, snapshot);
-      }
+      await this.restorePlayback();
       this.triggerInProgress = false;
       return;
     }
     this.active = {
       identity: event.identity,
       playback,
-      snapshot,
       target,
       overlayMode: event.overlayMode,
       startedAt: this.deps.clock.now(),
@@ -487,7 +473,6 @@ export class ContentController {
       this.active = {
         identity: `dev:${crypto.randomUUID()}`,
         playback: null,
-        snapshot: null,
         target,
         overlayMode: 'full-page',
         startedAt: this.deps.clock.now(),
@@ -641,7 +626,7 @@ export class ContentController {
       await this.endInteraction(active, 'submitted');
       return;
     }
-    pauseIfPlaying(active.playback);
+    this.playbackHold?.ensurePaused();
     const nextItem = await this.deps.learningService.getNextItem({
       excludedWordIds: this.sessionWordIds,
     });
@@ -651,6 +636,7 @@ export class ContentController {
     }
     this.trackWordId(nextItem);
     active.detachedForSaveRetry = false;
+    this.holdPlayback(active.playback);
     this.deps.overlay.open(nextItem, active.target, active.overlayMode, {
       isContinuous: false,
     });
@@ -703,12 +689,10 @@ export class ContentController {
     } catch (closeError) {
       console.error('[BingeUp] 保存失败后关闭遮罩失败', closeError);
     }
-    if (active.playback !== null && active.snapshot !== null) {
-      try {
-        await this.restorePlayback(active.playback, active.snapshot);
-      } catch (restoreError) {
-        console.error('[BingeUp] 保存失败后恢复播放失败', restoreError);
-      }
+    try {
+      await this.restorePlayback();
+    } catch (restoreError) {
+      console.error('[BingeUp] 保存失败后恢复播放失败', restoreError);
     }
 
     if (!this.deps.persistenceNotice) {
@@ -775,7 +759,7 @@ export class ContentController {
     previousResult?: SubmissionResult,
     justPresentedWordId?: string,
   ): Promise<boolean> {
-    pauseIfPlaying(active.playback);
+    this.playbackHold?.ensurePaused();
     const excludedWordIds = new Set(this.sessionWordIds);
     if (justPresentedWordId !== undefined) excludedWordIds.add(justPresentedWordId);
     const nextItem = await this.deps.learningService.getNextItem({
@@ -796,8 +780,8 @@ export class ContentController {
 
     this.trackWordId(nextItem);
 
-    pauseIfPlaying(active.playback);
     active.detachedForSaveRetry = false;
+    this.holdPlayback(active.playback);
     this.deps.overlay.open(nextItem, active.target, active.overlayMode, {
       isContinuous: true,
       previousResult,
@@ -807,7 +791,7 @@ export class ContentController {
 
   /**
    * 结束当前交互：关闭遮罩、恢复视频、记录冷却、清理状态、写入会话日志。
-   * 基础网页模式下 playback/snapshot 为 null，跳过恢复。
+   * 基础网页模式不暂停和恢复视频。
    *
    * @param outcome 冷却结果（'submitted' | 'skipped'），决定下次触发冷却时长。
    * @param sessionOutcome 会话日志结果（'submitted' | 'skipped' | 'exit'）；
@@ -827,9 +811,7 @@ export class ContentController {
       } catch (error) {
         console.error('[BingeUp] 关闭遮罩失败', error);
       }
-      if (active.playback !== null && active.snapshot !== null) {
-        await this.restorePlayback(active.playback, active.snapshot);
-      }
+      await this.restorePlayback();
     }
     if (active.effects === 'standard') {
       try {
@@ -890,9 +872,7 @@ export class ContentController {
       } catch (closeError) {
         console.error('[BingeUp] 故障恢复时关闭遮罩失败', closeError);
       }
-      if (active.playback !== null && active.snapshot !== null) {
-        await this.restorePlayback(active.playback, active.snapshot);
-      }
+      await this.restorePlayback();
     }
     await this.drainPendingVideoChange();
   }
@@ -905,12 +885,25 @@ export class ContentController {
     await this.handleVideoChange(pending, true);
   }
 
-  private async restorePlayback(
-    playback: VideoPlaybackPort,
-    snapshot: PlaybackSnapshot,
-  ): Promise<void> {
-    this.deps.stopSpeech?.();
-    const restored = await restore(playback, snapshot);
+  private holdPlayback(playback: VideoPlaybackPort | null): void {
+    if (playback === null || this.unsubscribe === null) return;
+    if (this.playbackHold === null) {
+      this.playbackHold = holdPlayback(playback);
+    } else {
+      this.playbackHold.ensurePaused();
+    }
+  }
+
+  private async restorePlayback(): Promise<void> {
+    const hold = this.playbackHold;
+    if (hold === null) return;
+    this.playbackHold = null;
+    let restored: boolean;
+    try {
+      this.deps.stopSpeech?.();
+    } finally {
+      restored = await hold.resume();
+    }
     if (restored) return;
     console.error('[BingeUp] 视频未能自动继续，请用户手动播放');
     try {

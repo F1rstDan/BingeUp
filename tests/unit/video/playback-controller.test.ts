@@ -31,6 +31,7 @@ function makeFakeVideo(
       }
       fake.paused = false;
     },
+    onPlay: () => () => {},
   };
   return fake;
 }

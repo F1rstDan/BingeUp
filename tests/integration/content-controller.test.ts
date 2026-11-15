@@ -56,6 +56,7 @@ function fakePlayback(opts: { playing?: boolean } = {}): VideoPlaybackPort & {
   playCalls: number;
   setPlaying(playing: boolean): void;
 } {
+  const events = new EventTarget();
   const f = {
     paused: !(opts.playing ?? true),
     ended: false,
@@ -69,10 +70,16 @@ function fakePlayback(opts: { playing?: boolean } = {}): VideoPlaybackPort & {
     },
     async play() {
       f.playCalls += 1;
-      f.paused = false;
+      f.setPlaying(true);
+    },
+    onPlay(handler: () => void) {
+      events.addEventListener('play', handler);
+      return () => events.removeEventListener('play', handler);
     },
     setPlaying(playing: boolean) {
+      const starting = playing && f.paused;
       f.paused = !playing;
+      if (starting) events.dispatchEvent(new Event('play'));
     },
   };
   return f;
@@ -689,6 +696,7 @@ describe('ContentController — 核心闭环编排', () => {
         await flush();
         expect(overlay.closeCalls).toBe(1);
         expect(playback.playCalls).toBe(1);
+        expect(playback.paused).toBe(false);
         expect(learningFeedbackNotice.show).not.toHaveBeenCalled();
         expect(sessionLogger?.logs).toHaveLength(0);
         expect(cooldownStore.recordCalls).toBe(0);
