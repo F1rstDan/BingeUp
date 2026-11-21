@@ -464,14 +464,21 @@ function PopupView({
       <IslandSection
         title="今日学习"
         actions={
-          <Button
-            type="text"
-            size="small"
-            aria-label="查看统计"
-            onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL('/stats.html') })}
-          >
-            统计
-          </Button>
+          <>
+            {stats !== undefined && stats.dueReviewCount > 0 && (
+              <Tag size="small" color="app-teal">
+                待复习 {stats.dueReviewCount}
+              </Tag>
+            )}
+            <Button
+              type="text"
+              size="small"
+              aria-label="查看统计"
+              onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL('/stats.html') })}
+            >
+              统计
+            </Button>
+          </>
         }
       >
         <div className="bingeup-metrics">

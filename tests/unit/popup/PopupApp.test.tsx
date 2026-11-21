@@ -193,6 +193,7 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
     expect(await screen.findByText('今日自然完成题目')).toBeInTheDocument();
     expect(screen.getByText('今日复习词')).toBeInTheDocument();
     expect(screen.getByText('今日新词')).toBeInTheDocument();
+    expect(screen.queryByText(/待复习/)).not.toBeInTheDocument();
   });
 
   it('引导未完成 + 默认站点已启用：显示正常状态且开始学习可用（Issue #21 AC3/AC6）', async () => {
@@ -288,6 +289,7 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
       expect(screen.getByText('12')).toBeInTheDocument();
       expect(screen.getByText('9')).toBeInTheDocument();
       expect(screen.getByText('5')).toBeInTheDocument();
+      expect(screen.getByText('待复习 5')).toBeInTheDocument();
     });
     expect(stub.permissions.contains).toHaveBeenCalledWith({
       origins: ['https://www.bilibili.com/*'],
