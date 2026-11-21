@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Card, Progress, Tabs, Tag, Title, type TagColor } from 'animal-island-ui';
+import { Button, Card, Progress, Tabs, Tag, Title, type TagColor } from 'animal-island-ui';
 import type { LearningStats } from '@/types';
 import { StatsService } from '@/stats/stats-service';
 import { CardRepository } from '@/storage/repositories/card-repository';
@@ -32,6 +32,7 @@ function performancePct(completed: number, accuracy: number): string {
 export function StatsApp(): JSX.Element {
   const [stats, setStats] = useState<LearningStats | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,7 +64,7 @@ export function StatsApp(): JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadAttempt]);
 
   if (error !== null) {
     return (
@@ -73,6 +74,16 @@ export function StatsApp(): JSX.Element {
         </h1>
         <Card className="bingeup-stats-state-card">
           <p className="bingeup-stats-error">加载失败：{error}</p>
+          <Button
+            type="primary"
+            block
+            onClick={() => {
+              setError(null);
+              setLoadAttempt((attempt) => attempt + 1);
+            }}
+          >
+            重试
+          </Button>
         </Card>
       </IslandPage>
     );

@@ -290,6 +290,9 @@ export function PopupApp(): JSX.Element {
         <PopupHeader />
         <Card className="bingeup-state-card">
           <p className="bingeup-hint bingeup-error">{error}</p>
+          <Button type="primary" block onClick={() => void load()}>
+            重试
+          </Button>
         </Card>
         <DevToolsSlot />
       </IslandPage>

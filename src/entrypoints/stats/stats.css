@@ -34,6 +34,7 @@ body {
 .bingeup-stats-state-card,
 .bingeup-stats-empty {
   display: grid;
+  gap: var(--island-space-lg);
 }
 
 .bingeup-stats-empty p {

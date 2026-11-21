@@ -102,6 +102,30 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
     });
   });
 
+  it('加载失败后可以直接重试', async () => {
+    installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
+    getPopupData.mockRejectedValueOnce(new Error('临时读取失败')).mockResolvedValueOnce({
+      site: {
+        hostname: 'www.bilibili.com',
+        enabled: true,
+        mode: 'full-adaptation',
+        firstQuestionPending: false,
+      },
+      onboardingCompleted: true,
+      globalPausedUntil: 0,
+    });
+
+    render(<PopupApp />);
+
+    const error = await screen.findByText('加载失败：临时读取失败');
+    const errorCard = error.closest('.bingeup-state-card');
+    if (!(errorCard instanceof HTMLElement)) throw new Error('找不到加载失败卡片');
+    fireEvent.click(within(errorCard).getByRole('button', { name: '重试' }));
+
+    expect(await screen.findByText('www.bilibili.com')).toBeInTheDocument();
+    expect(getPopupData).toHaveBeenCalledTimes(2);
+  });
+
   it('引导未完成 + 默认站点未启用：显示正常网站状态与开启入口（Issue #21 AC3/AC6）', async () => {
     installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
     getPopupData.mockResolvedValue({

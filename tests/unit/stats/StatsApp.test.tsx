@@ -321,10 +321,15 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
   });
 
   it('数据库不可用时显示加载失败', async () => {
+    const availableIndexedDB = globalThis.indexedDB;
     vi.stubGlobal('indexedDB', undefined);
 
     render(<StatsApp />);
 
     expect(await screen.findByText(/加载失败：/)).toBeInTheDocument();
+    vi.stubGlobal('indexedDB', availableIndexedDB);
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+
+    expect(await screen.findByRole('tab', { name: '今日' })).toBeInTheDocument();
   });
 });
