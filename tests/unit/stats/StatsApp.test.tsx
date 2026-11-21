@@ -281,6 +281,17 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
     expect(within(allTime).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '67');
   });
 
+  it('周对比没有完成题目时正确率显示为无样本', async () => {
+    await seedDatabase({});
+
+    render(<StatsApp />);
+    fireEvent.click(await screen.findByRole('tab', { name: '趋势' }));
+
+    const panel = screen.getByRole('tabpanel', { name: '趋势' });
+    const comparison = within(panel).getByRole('region', { name: '周对比' });
+    expect(within(comparison).getAllByText('完成题数 · 正确率 —')).toHaveLength(2);
+  });
+
   it('「网站」标签呈现默认支持网站的启用状态与连续启用天数', async () => {
     await seedDatabase({
       enableSites: ['bilibili.com'],

@@ -238,7 +238,11 @@ export function StatsApp(): JSX.Element {
                   {stats.weekComparison.thisWeekCompleted}
                 </span>
                 <span className="bingeup-stats-comparison-sub">
-                  完成题数 · 正确率 {pct(stats.weekComparison.thisWeekAccuracy)}
+                  完成题数 · 正确率{' '}
+                  {performancePct(
+                    stats.weekComparison.thisWeekCompleted,
+                    stats.weekComparison.thisWeekAccuracy,
+                  )}
                 </span>
               </Card>
               <Card className="bingeup-stats-comparison-col">
@@ -247,7 +251,11 @@ export function StatsApp(): JSX.Element {
                   {stats.weekComparison.lastWeekCompleted}
                 </span>
                 <span className="bingeup-stats-comparison-sub">
-                  完成题数 · 正确率 {pct(stats.weekComparison.lastWeekAccuracy)}
+                  完成题数 · 正确率{' '}
+                  {performancePct(
+                    stats.weekComparison.lastWeekCompleted,
+                    stats.weekComparison.lastWeekAccuracy,
+                  )}
                 </span>
               </Card>
             </div>
