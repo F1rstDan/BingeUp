@@ -439,6 +439,36 @@ describe('OptionsApp — Issue #10', () => {
     expect(saved.dailyNewWordLimit).toBe(20);
   });
 
+  it('可以逐字编辑连续跳过降频并保存为分钟列表', async () => {
+    renderOptions();
+    const input = await screen.findByLabelText('连续跳过降频（分钟，逗号分隔）');
+
+    for (const value of ['5,', '5, 1', '5, 15, 60']) {
+      fireEvent.change(input, { target: { value } });
+      expect(input).toHaveValue(value);
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: '保存设置' }));
+
+    await waitFor(() => expect(mocks.setAppSettings).toHaveBeenCalledTimes(1));
+    expect(mocks.setAppSettings.mock.calls[0]![0]).toEqual(
+      expect.objectContaining({ consecutiveSkipCooldowns: [5, 15, 60] }),
+    );
+  });
+
+  it('连续跳过降频包含无效分钟时不保存', async () => {
+    renderOptions();
+    const input = await screen.findByLabelText('连续跳过降频（分钟，逗号分隔）');
+
+    fireEvent.change(input, { target: { value: '5, 稍后' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存设置' }));
+
+    expect(mocks.setAppSettings).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('保存失败：连续跳过降频需要填写正数，并用逗号分隔'),
+    ).toBeInTheDocument();
+  });
+
   it('保存成功提示可以手动关闭', async () => {
     renderOptions();
     await screen.findByRole('button', { name: '保存设置' });

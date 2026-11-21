@@ -92,6 +92,16 @@ type OptionsTab = 'learning' | 'sites' | 'data';
 
 const NOTICE_AUTO_DISMISS_MS = 6000;
 
+function parseCooldownMinutes(value: string): number[] | null {
+  const parts = value
+    .split(/[,，]/)
+    .map((part) => part.trim())
+    .filter((part) => part !== '');
+  if (parts.length === 0) return null;
+  const minutes = parts.map(Number);
+  return minutes.every((minute) => Number.isFinite(minute) && minute > 0) ? minutes : null;
+}
+
 function useSpeechVoices(): SpeechSynthesisVoice[] {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   useEffect(() => {
@@ -109,6 +119,7 @@ function useSpeechVoices(): SpeechSynthesisVoice[] {
 
 export function OptionsApp(): JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [cooldownInput, setCooldownInput] = useState('');
   const [sites, setSites] = useState<SiteEntry[]>([]);
   const [activeTab, setActiveTab] = useState<OptionsTab>('learning');
   const [siteInput, setSiteInput] = useState('');
@@ -153,6 +164,7 @@ export function OptionsApp(): JSX.Element {
         })),
       );
       setSettings(appSettings);
+      setCooldownInput(appSettings.consecutiveSkipCooldowns.join(', '));
       setSites(sitesWithPermissions);
       setError(null);
       return true;
@@ -455,16 +467,8 @@ export function OptionsApp(): JSX.Element {
           className="bingeup-input"
           type="text"
           aria-label="连续跳过降频（分钟，逗号分隔）"
-          value={settings.consecutiveSkipCooldowns.join(', ')}
-          onChange={(e) =>
-            setSettings({
-              ...settings,
-              consecutiveSkipCooldowns: e.target.value
-                .split(',')
-                .map((s) => Number(s.trim()))
-                .filter((n) => Number.isFinite(n) && n > 0),
-            })
-          }
+          value={cooldownInput}
+          onChange={(e) => setCooldownInput(e.target.value)}
         />
       </Field>
 
@@ -541,7 +545,17 @@ export function OptionsApp(): JSX.Element {
         </Button>
         <div className="bingeup-learning-save-actions">
           <Button onClick={requestReset}>恢复默认</Button>
-          <Button type="primary" onClick={() => void handleSave(settings, load, showNotice)}>
+          <Button
+            type="primary"
+            onClick={() => {
+              const consecutiveSkipCooldowns = parseCooldownMinutes(cooldownInput);
+              if (consecutiveSkipCooldowns === null) {
+                showNotice('保存失败：连续跳过降频需要填写正数，并用逗号分隔');
+                return;
+              }
+              void handleSave({ ...settings, consecutiveSkipCooldowns }, load, showNotice);
+            }}
+          >
             保存设置
           </Button>
         </div>
