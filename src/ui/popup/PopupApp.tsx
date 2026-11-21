@@ -9,7 +9,7 @@ import {
   SettingsIcon,
   type IconComponent,
 } from 'naive-icons';
-import mascotUrl from '@/assets/level-up-mascot.png';
+import mascotUrl from '@/assets/level-up-mascot-popup.png';
 import { messageClient } from '@/messaging/message-client';
 import {
   derivePopupState,

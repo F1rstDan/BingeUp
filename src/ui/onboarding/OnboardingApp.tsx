@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, Card, Checkbox, Radio, Title } from 'animal-island-ui';
 import type { CheckboxOption, RadioOption } from 'animal-island-ui';
-import mascotUrl from '@/assets/level-up-mascot.png';
+import mascotUrl from '@/assets/level-up-mascot-onboarding.png';
 import { messageClient } from '@/messaging/message-client';
 import { siteKeysToEnable, type OnboardingSiteSelection } from '@/onboarding/onboarding-service';
 import { BUILT_IN_DECKS, getDefaultDeck } from '@/dictionary/built-in/decks';
