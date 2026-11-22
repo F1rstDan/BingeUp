@@ -258,9 +258,7 @@ export function PopupApp(): JSX.Element {
       setState(display);
       setCtx({ hostname, url: tab.url, tabId: tab.id ?? null });
       setStats(data.stats);
-      setDailyNewWordLimit(
-        typeof data.dailyNewWordLimit === 'number' ? data.dailyNewWordLimit : null,
-      );
+      setDailyNewWordLimit(data.dailyNewWordLimit);
       setError(null);
     } catch (e) {
       setError(`加载失败：${e instanceof Error ? e.message : String(e)}`);
@@ -303,7 +301,7 @@ export function PopupApp(): JSX.Element {
     );
   }
 
-  if (state === null || ctx === null) {
+  if (state === null || ctx === null || dailyNewWordLimit === null) {
     return (
       <IslandPage className="bingeup-popup">
         <PopupHeader />
@@ -333,7 +331,7 @@ interface PopupViewProps {
   state: PopupDisplayState;
   ctx: PopupContext;
   stats: PopupLearningStats | undefined;
-  dailyNewWordLimit: number | null;
+  dailyNewWordLimit: number;
   notice: string | null;
   onReload: () => Promise<void>;
   onPauseStateChange: (globalPausedUntil: number) => void;
@@ -427,10 +425,7 @@ function PopupView({
     state.globallyPaused === isPaused ? state : { ...state, globallyPaused: isPaused };
   const siteStatusTone = popupSiteStatusTone(displayState);
   const startUnavailableReason = startLearningUnavailableReason(displayState, isPaused);
-  const newWordsValue =
-    dailyNewWordLimit === null
-      ? (stats?.today.newWords ?? '—')
-      : `${stats?.today.newWords ?? '—'} / ${dailyNewWordLimit}`;
+  const newWordsValue = `${stats?.today.newWords ?? '—'} / ${dailyNewWordLimit}`;
   const longTermAccuracy =
     stats?.today.longTermCompleted !== undefined &&
     stats.today.longTermCompleted > 0 &&
@@ -514,7 +509,7 @@ function PopupView({
           </div>
           <div className="bingeup-metric">
             <strong>{newWordsValue}</strong>
-            <span>{dailyNewWordLimit === null ? '今日新词' : '今日新词 / 上限'}</span>
+            <span>今日新词 / 上限</span>
           </div>
           <div className="bingeup-metric">
             <strong>{stats?.today.continuousSessions ?? '—'}</strong>

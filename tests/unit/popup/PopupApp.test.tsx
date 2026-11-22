@@ -91,6 +91,7 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
       site: { hostname: '', enabled: false, mode: 'unsupported', firstQuestionPending: false },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
@@ -113,6 +114,7 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
@@ -137,6 +139,7 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
       },
       onboardingCompleted: false,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
@@ -163,6 +166,7 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
         },
         onboardingCompleted: true,
         globalPausedUntil: 0,
+        dailyNewWordLimit: 5,
       })
       .mockResolvedValueOnce({
         site: {
@@ -173,6 +177,7 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
         },
         onboardingCompleted: true,
         globalPausedUntil: 0,
+        dailyNewWordLimit: 5,
       });
     setSiteEnabled.mockResolvedValue({
       hostname: 'www.bilibili.com',
@@ -206,6 +211,7 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
       stats: {
         today: {
           completedQuestions: 3,
@@ -222,7 +228,8 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
 
     expect(await screen.findByText('今日自然完成题目')).toBeInTheDocument();
     expect(screen.getByText('今日复习词')).toBeInTheDocument();
-    expect(screen.getByText('今日新词')).toBeInTheDocument();
+    expect(screen.getByText('今日新词 / 上限')).toBeInTheDocument();
+    expect(screen.getByText('1 / 5')).toBeInTheDocument();
     expect(screen.queryByText(/待复习/)).not.toBeInTheDocument();
     expect(screen.getByText('2 · 50%')).toBeInTheDocument();
     expect(screen.getByText('长期复习 · 正确率')).toBeInTheDocument();
@@ -264,6 +271,7 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
       },
       onboardingCompleted: false,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
@@ -288,6 +296,7 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
@@ -310,6 +319,7 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
@@ -329,6 +339,7 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
       stats: {
         today: { completedQuestions: 12, reviewedWords: 9, newWords: 5 },
         dueReviewCount: 5,
@@ -344,7 +355,7 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
       expect(screen.getByText('今日学习')).toBeInTheDocument();
       expect(screen.getByText('12')).toBeInTheDocument();
       expect(screen.getByText('9')).toBeInTheDocument();
-      expect(screen.getByText('5')).toBeInTheDocument();
+      expect(screen.getByText('5 / 5')).toBeInTheDocument();
       expect(screen.getByText('待复习 5')).toBeInTheDocument();
     });
     expect(stub.permissions.contains).toHaveBeenCalledWith({
@@ -365,6 +376,7 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
         },
         onboardingCompleted: true,
         globalPausedUntil: 0,
+        dailyNewWordLimit: 5,
       })
       .mockResolvedValueOnce({
         site: {
@@ -376,6 +388,7 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
         },
         onboardingCompleted: true,
         globalPausedUntil: 0,
+        dailyNewWordLimit: 5,
       });
     setSiteEnabled.mockResolvedValue({
       hostname: 'www.youtube.com',
@@ -430,6 +443,7 @@ describe('PopupApp — 暂停控制（Issue #9 AC4）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
     pauseTenMinutes.mockImplementation(async () => {
       const globalPausedUntil = Date.now() + 10 * 60 * 1000;
@@ -469,6 +483,7 @@ describe('PopupApp — 暂停控制（Issue #9 AC4）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
     pauseToday.mockResolvedValue({ globalPausedUntil: 9999999999999 });
 
@@ -493,6 +508,7 @@ describe('PopupApp — 暂停控制（Issue #9 AC4）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
     pauseToday.mockRejectedValue(new Error('storage 不可用'));
 
@@ -514,6 +530,7 @@ describe('PopupApp — 暂停控制（Issue #9 AC4）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: Date.now() + 10 * 60 * 1000,
+      dailyNewWordLimit: 5,
     });
     resumeGlobalPause.mockResolvedValue({ globalPausedUntil: 0 });
 
@@ -538,6 +555,7 @@ describe('PopupApp — 暂停控制（Issue #9 AC4）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: endOfToday(Date.now()),
+      dailyNewWordLimit: 5,
     });
     resumeGlobalPause.mockResolvedValue({ globalPausedUntil: 0 });
 
@@ -562,6 +580,7 @@ describe('PopupApp — 暂停控制（Issue #9 AC4）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
@@ -583,6 +602,7 @@ describe('PopupApp — 暂停控制（Issue #9 AC4）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
@@ -608,6 +628,7 @@ describe('PopupApp — 暂停控制（Issue #9 AC4）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
@@ -631,6 +652,7 @@ describe('PopupApp — 暂停控制（Issue #9 AC4）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
@@ -654,6 +676,7 @@ describe('PopupApp — 暂停控制（Issue #9 AC4）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: endOfToday(Date.now()),
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
@@ -674,6 +697,7 @@ describe('PopupApp — 暂停控制（Issue #9 AC4）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
@@ -720,6 +744,7 @@ describe('PopupApp — 加入当前网站（Issue #11 AC1/AC5）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
@@ -742,6 +767,7 @@ describe('PopupApp — 加入当前网站（Issue #11 AC1/AC5）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
@@ -764,6 +790,7 @@ describe('PopupApp — 加入当前网站（Issue #11 AC1/AC5）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
@@ -789,6 +816,7 @@ describe('PopupApp — 加入当前网站（Issue #11 AC1/AC5）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
     addCustomSite.mockResolvedValue({
       hostname: 'example.com',
@@ -823,6 +851,7 @@ describe('PopupApp — 加入当前网站（Issue #11 AC1/AC5）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
     addCustomSite.mockRejectedValue(new Error('storage 不可用'));
 
@@ -861,6 +890,7 @@ describe('PopupApp — 标题栏固定入口（工单 #39）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
@@ -882,6 +912,7 @@ describe('PopupApp — 标题栏固定入口（工单 #39）', () => {
       },
       onboardingCompleted: true,
       globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
     });
 
     render(<PopupApp />);
