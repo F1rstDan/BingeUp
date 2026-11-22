@@ -505,7 +505,7 @@ describe('OptionsApp — Issue #10', () => {
   it('长视频定时学习关闭时间隔输入框禁用', async () => {
     renderOptions();
     await waitFor(() => {
-      expect(screen.getByText('长视频定时学习间隔（分钟）')).toBeInTheDocument();
+      expect(screen.getByText('长视频定时学习间隔（开启后，分钟）')).toBeInTheDocument();
     });
 
     const intervalInput = screen.getByDisplayValue('10') as HTMLInputElement;

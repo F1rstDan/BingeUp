@@ -500,12 +500,12 @@ export function OptionsApp(): JSX.Element {
         />
       </Field>
 
-      <Field label="长视频定时学习间隔（分钟）">
+      <Field label="长视频定时学习间隔（开启后，分钟）">
         <Input
           className="bingeup-input"
           type="number"
           min={1}
-          aria-label="长视频定时学习间隔（分钟）"
+          aria-label="长视频定时学习间隔（开启后，分钟）"
           disabled={!settings.longVideoTimedLearningEnabled}
           value={settings.longVideoIntervalMinutes}
           onChange={(e) =>
