@@ -29,6 +29,14 @@ function performancePct(completed: number, accuracy: number): string {
   return completed === 0 ? '—' : pct(accuracy);
 }
 
+function formatDay(dayStart: number): string {
+  return new Date(dayStart).toLocaleDateString('zh-CN', {
+    month: 'short',
+    day: 'numeric',
+    weekday: 'short',
+  });
+}
+
 export function StatsApp(): JSX.Element {
   const [stats, setStats] = useState<LearningStats | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -215,9 +223,7 @@ export function StatsApp(): JSX.Element {
             <Card className="bingeup-stats-detail">
               {stats.last7Days.map((day) => (
                 <div className="bingeup-stats-row" key={day.dayStart}>
-                  <span className="bingeup-stats-row-label">
-                    {new Date(day.dayStart).toLocaleDateString()}
-                  </span>
+                  <span className="bingeup-stats-row-label">{formatDay(day.dayStart)}</span>
                   <span className="bingeup-stats-row-value">
                     自然 {day.naturalCompletedQuestions} · 跳过 {pct(day.naturalSkipRate)} · 暂停{' '}
                     {day.activePauseCount} · 连续 {day.continuousSessions}/{day.continuousQuestions}{' '}
