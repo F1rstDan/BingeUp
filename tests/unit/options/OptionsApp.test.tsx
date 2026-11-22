@@ -535,7 +535,7 @@ describe('OptionsApp — Issue #10', () => {
   it('长视频定时学习关闭时间隔输入框禁用', async () => {
     renderOptions();
     await waitFor(() => {
-      expect(screen.getByText('长视频定时学习间隔（分钟）')).toBeInTheDocument();
+      expect(screen.getByText('长视频定时学习间隔（开启后，分钟）')).toBeInTheDocument();
     });
 
     const intervalInput = screen.getByDisplayValue('10') as HTMLInputElement;
@@ -780,7 +780,7 @@ describe('OptionsApp — Issue #10', () => {
     });
   });
 
-  it('点击删除网站调用 removeSite（AC2 / AC5）', async () => {
+  it('删除网站需要确认，确认后调用 removeSite（AC2 / AC5）', async () => {
     mocks.listSites.mockResolvedValue(SAMPLE_SITES);
     mocks.removeSite.mockResolvedValue({ released: false });
 
@@ -793,10 +793,31 @@ describe('OptionsApp — Issue #10', () => {
     const deleteButtons = screen.getAllByRole('button', { name: '删除' });
     fireEvent.click(deleteButtons[0]!);
 
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/确定要删除 bilibili.com 吗/)).toBeInTheDocument();
+    expect(mocks.removeSite).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '删除' }));
+
     await waitFor(() => {
       expect(mocks.removeSite).toHaveBeenCalledTimes(1);
     });
     expect(mocks.removeSite.mock.calls[0]![0]).toBe('bilibili.com');
+  });
+
+  it('取消删除网站时不调用 removeSite', async () => {
+    mocks.listSites.mockResolvedValue(SAMPLE_SITES);
+
+    await renderOptionsAndOpenTab('网站管理');
+    const host = await screen.findByText('bilibili.com');
+    const row = host.closest('.bingeup-site-row') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: '删除' }));
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.removeSite).not.toHaveBeenCalled();
   });
 
   // ── AC4：数据管理 ────────────────────────────────────────
@@ -1146,6 +1167,7 @@ describe('OptionsApp — Issue #10', () => {
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/确定要清除全部本地数据吗/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/内置词库仍可继续使用/)).toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
 

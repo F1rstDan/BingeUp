@@ -121,6 +121,16 @@ describe('OnboardingApp — Issue #9 AC1 / Issue #21', () => {
       expect(screen.getByText(/请访问对应视频页面/)).toBeInTheDocument();
     });
   });
+
+  it('完成引导失败时显示可被读屏立即感知的错误', async () => {
+    mocks.completeOnboarding.mockRejectedValueOnce(new Error('storage 不可用'));
+    render(<OnboardingApp />);
+
+    fireEvent.click(screen.getByText('完成引导'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('出错了：storage 不可用');
+    expect(screen.getByRole('button', { name: '完成引导' })).toBeEnabled();
+  });
 });
 
 describe('OnboardingApp — Issue #21 学习设置', () => {

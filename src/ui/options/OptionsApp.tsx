@@ -248,7 +248,7 @@ export function OptionsApp(): JSX.Element {
     setConfirm({
       title: '清除全部数据',
       message:
-        '确定要清除全部本地数据吗？此操作不可撤销，将删除所有学习数据、设置与词库，恢复到初始状态。',
+        '确定要清除全部本地数据吗？此操作不可撤销，将删除所有学习数据、设置与网站配置，恢复到初始状态；内置词库仍可继续使用。',
       okLabel: '清除全部数据',
       onConfirm: () => void handleClearAll(load, showNotice),
     });
@@ -271,6 +271,18 @@ export function OptionsApp(): JSX.Element {
       },
     });
   }, [load, showNotice]);
+
+  const requestRemoveSite = useCallback(
+    (entry: SiteEntry) => {
+      setConfirm({
+        title: '删除网站',
+        message: `确定要删除 ${entry.hostname} 吗？这会移除网站设置；自定义网站的访问权限也会释放。学习进度不会删除。`,
+        okLabel: '删除',
+        onConfirm: () => void handleRemoveSite(entry.hostname, load, showNotice),
+      });
+    },
+    [load, showNotice],
+  );
 
   const confirmModal = (
     <Modal
@@ -492,12 +504,12 @@ export function OptionsApp(): JSX.Element {
         />
       </Field>
 
-      <Field label="长视频定时学习间隔（分钟）">
+      <Field label="长视频定时学习间隔（开启后，分钟）">
         <Input
           className="bingeup-input"
           type="number"
           min={1}
-          aria-label="长视频定时学习间隔（分钟）"
+          aria-label="长视频定时学习间隔（开启后，分钟）"
           disabled={!settings.longVideoTimedLearningEnabled}
           value={settings.longVideoIntervalMinutes}
           onChange={(e) =>
@@ -604,7 +616,7 @@ export function OptionsApp(): JSX.Element {
               onTriggersChange={(triggers) =>
                 void handleSiteTriggersChange(entry.hostname, triggers, load, showNotice)
               }
-              onRemove={() => void handleRemoveSite(entry.hostname, load, showNotice)}
+              onRemove={() => requestRemoveSite(entry)}
             />
           ))}
         </div>
@@ -617,7 +629,7 @@ export function OptionsApp(): JSX.Element {
       <Card className="bingeup-card">
         {/* AC4：数据管理 */}
         <p className="bingeup-hint">
-          恢复默认只重置学习设置；清除学习进度会删除学习卡、复习日志和学习会话；清除全部数据还会删除网站设置和本地词库。
+          恢复默认只重置学习设置；清除学习进度会删除学习卡、复习日志和学习会话；清除全部数据还会删除设置与网站配置。内置词库始终随扩展提供。
         </p>
         <div className="bingeup-actions">
           <Button type="primary" onClick={() => void handleExport(showNotice)}>

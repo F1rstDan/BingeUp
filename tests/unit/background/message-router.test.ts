@@ -336,12 +336,14 @@ describe('message-router — Issue #9 新增消息', () => {
       site: { enabled: boolean; hostname: string };
       onboardingCompleted: boolean;
       globalPausedUntil: number;
+      dailyNewWordLimit: number;
     };
 
     expect(res.site.enabled).toBe(true);
     expect(res.site.hostname).toBe('www.bilibili.com');
     expect(res.onboardingCompleted).toBe(true);
     expect(res.globalPausedUntil).toBe(7_000_000);
+    expect(res.dailyNewWordLimit).toBe(5);
   });
 });
 
@@ -547,6 +549,7 @@ describe('message-router — Issue #10 新增消息', () => {
       { type: 'GET_POPUP_DATA', hostname: 'www.bilibili.com' },
       {} as chrome.runtime.MessageSender,
     )) as {
+      dailyNewWordLimit: number;
       stats?: {
         today: { completedQuestions: number; reviewedWords: number; newWords: number };
         dueReviewCount: number;
@@ -565,6 +568,7 @@ describe('message-router — Issue #10 新增消息', () => {
       },
       dueReviewCount: 1,
     });
+    expect(res.dailyNewWordLimit).toBe(5);
   });
 
   it('GET_POPUP_DATA：初始化基线后只按今日范围读取会话，不扫描行为事件', async () => {

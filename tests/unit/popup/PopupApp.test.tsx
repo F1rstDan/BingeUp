@@ -207,7 +207,13 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
       onboardingCompleted: true,
       globalPausedUntil: 0,
       stats: {
-        today: { completedQuestions: 3, reviewedWords: 2, newWords: 1 },
+        today: {
+          completedQuestions: 3,
+          reviewedWords: 2,
+          newWords: 1,
+          longTermCompleted: 2,
+          longTermAccuracy: 0.5,
+        },
         dueReviewCount: 0,
       },
     });
@@ -218,6 +224,32 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
     expect(screen.getByText('今日复习词')).toBeInTheDocument();
     expect(screen.getByText('今日新词')).toBeInTheDocument();
     expect(screen.queryByText(/待复习/)).not.toBeInTheDocument();
+    expect(screen.getByText('2 · 50%')).toBeInTheDocument();
+    expect(screen.getByText('长期复习 · 正确率')).toBeInTheDocument();
+  });
+
+  it('今日新词显示每日上限', async () => {
+    installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
+    getPopupData.mockResolvedValue({
+      site: {
+        hostname: 'www.bilibili.com',
+        enabled: true,
+        mode: 'full-adaptation',
+        firstQuestionPending: false,
+      },
+      onboardingCompleted: true,
+      globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
+      stats: {
+        today: { completedQuestions: 3, reviewedWords: 2, newWords: 2 },
+        dueReviewCount: 0,
+      },
+    });
+
+    render(<PopupApp />);
+
+    expect(await screen.findByText('2 / 5')).toBeInTheDocument();
+    expect(screen.getByText('今日新词 / 上限')).toBeInTheDocument();
   });
 
   it('引导未完成 + 默认站点已启用：显示正常状态且开始学习可用（Issue #21 AC3/AC6）', async () => {
@@ -448,6 +480,27 @@ describe('PopupApp — 暂停控制（Issue #9 AC4）', () => {
     await waitFor(() => {
       expect(pauseToday).toHaveBeenCalled();
     });
+  });
+
+  it('暂停操作失败时显示提示并保留原按钮', async () => {
+    installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
+    getPopupData.mockResolvedValue({
+      site: {
+        hostname: 'www.bilibili.com',
+        enabled: true,
+        mode: 'full-adaptation',
+        firstQuestionPending: false,
+      },
+      onboardingCompleted: true,
+      globalPausedUntil: 0,
+    });
+    pauseToday.mockRejectedValue(new Error('storage 不可用'));
+
+    render(<PopupApp />);
+    fireEvent.click(await screen.findByRole('button', { name: '暂停今天' }));
+
+    expect(await screen.findByText('暂停状态更新失败：storage 不可用')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '暂停今天' })).toBeInTheDocument();
   });
 
   it('暂停 10 分钟后显示倒计时，点击倒计时恢复全局临时暂停', async () => {

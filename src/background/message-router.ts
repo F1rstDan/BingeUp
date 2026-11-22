@@ -314,9 +314,10 @@ export function createMessageRouter(store: LocalSettingsStore, db: IDBDatabase |
       case 'GET_POPUP_DATA': {
         const now = Date.now();
         const site = await store.getSite(message.hostname);
-        const [onboardingCompleted, globalPausedUntil] = await Promise.all([
+        const [onboardingCompleted, globalPausedUntil, appSettings] = await Promise.all([
           store.isOnboardingCompleted(),
           store.getGlobalPausedUntil(),
+          store.getAppSettings(),
         ]);
         let stats: PopupLearningStats | undefined;
         if (db) {
@@ -331,6 +332,7 @@ export function createMessageRouter(store: LocalSettingsStore, db: IDBDatabase |
           site: { ...site, hostname: message.hostname },
           onboardingCompleted,
           globalPausedUntil,
+          dailyNewWordLimit: appSettings.dailyNewWordLimit,
           stats,
         };
       }

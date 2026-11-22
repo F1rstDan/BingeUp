@@ -227,6 +227,7 @@ export function PopupApp(): JSX.Element {
   const [state, setState] = useState<PopupDisplayState | null>(null);
   const [ctx, setCtx] = useState<PopupContext | null>(null);
   const [stats, setStats] = useState<PopupLearningStats | undefined>(undefined);
+  const [dailyNewWordLimit, setDailyNewWordLimit] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -257,6 +258,9 @@ export function PopupApp(): JSX.Element {
       setState(display);
       setCtx({ hostname, url: tab.url, tabId: tab.id ?? null });
       setStats(data.stats);
+      setDailyNewWordLimit(
+        typeof data.dailyNewWordLimit === 'number' ? data.dailyNewWordLimit : null,
+      );
       setError(null);
     } catch (e) {
       setError(`加载失败：${e instanceof Error ? e.message : String(e)}`);
@@ -316,6 +320,7 @@ export function PopupApp(): JSX.Element {
       state={state}
       ctx={ctx}
       stats={stats}
+      dailyNewWordLimit={dailyNewWordLimit}
       notice={notice}
       onReload={load}
       onPauseStateChange={updatePauseState}
@@ -328,6 +333,7 @@ interface PopupViewProps {
   state: PopupDisplayState;
   ctx: PopupContext;
   stats: PopupLearningStats | undefined;
+  dailyNewWordLimit: number | null;
   notice: string | null;
   onReload: () => Promise<void>;
   onPauseStateChange: (globalPausedUntil: number) => void;
@@ -338,6 +344,7 @@ function PopupView({
   state,
   ctx,
   stats,
+  dailyNewWordLimit,
   notice,
   onReload,
   onPauseStateChange,
@@ -420,6 +427,18 @@ function PopupView({
     state.globallyPaused === isPaused ? state : { ...state, globallyPaused: isPaused };
   const siteStatusTone = popupSiteStatusTone(displayState);
   const startUnavailableReason = startLearningUnavailableReason(displayState, isPaused);
+  const newWordsValue =
+    dailyNewWordLimit === null
+      ? (stats?.today.newWords ?? '—')
+      : `${stats?.today.newWords ?? '—'} / ${dailyNewWordLimit}`;
+  const longTermAccuracy =
+    stats?.today.longTermCompleted !== undefined &&
+    stats.today.longTermCompleted > 0 &&
+    stats.today.longTermAccuracy !== undefined
+      ? `${Math.round(stats.today.longTermAccuracy * 100)}%`
+      : '—';
+  const longTermValue =
+    stats === undefined ? '—' : `${stats.today.longTermCompleted ?? 0} · ${longTermAccuracy}`;
   const siteControl = displayState.canAddCustomSite ? (
     <Button
       size="small"
@@ -494,8 +513,8 @@ function PopupView({
             <span>今日复习词</span>
           </div>
           <div className="bingeup-metric">
-            <strong>{stats?.today.newWords ?? '—'}</strong>
-            <span>今日新词</span>
+            <strong>{newWordsValue}</strong>
+            <span>{dailyNewWordLimit === null ? '今日新词' : '今日新词 / 上限'}</span>
           </div>
           <div className="bingeup-metric">
             <strong>{stats?.today.continuousSessions ?? '—'}</strong>
@@ -506,16 +525,8 @@ function PopupView({
             <span>今日连续完成题目</span>
           </div>
           <div className="bingeup-metric">
-            <strong>{stats?.today.longTermCompleted ?? '—'}</strong>
-            <span>今日长期复习题目</span>
-          </div>
-          <div className="bingeup-metric">
-            <strong>
-              {stats?.today.longTermAccuracy === undefined || stats.today.longTermCompleted === 0
-                ? '—'
-                : `${Math.round(stats.today.longTermAccuracy * 100)}%`}
-            </strong>
-            <span>今日长期复习正确率</span>
+            <strong>{longTermValue}</strong>
+            <span>长期复习 · 正确率</span>
           </div>
         </div>
       </IslandSection>
@@ -533,7 +544,11 @@ function PopupView({
           <Button
             block
             onClick={() =>
-              void handlePauseTenMinutes(pauseMode === 'ten-minutes', applyPauseStateChange)
+              void handlePauseTenMinutes(
+                pauseMode === 'ten-minutes',
+                applyPauseStateChange,
+                onNotice,
+              )
             }
           >
             {pauseMode === 'ten-minutes'
@@ -542,7 +557,9 @@ function PopupView({
           </Button>
           <Button
             block
-            onClick={() => void handlePauseToday(pauseMode === 'today', applyPauseStateChange)}
+            onClick={() =>
+              void handlePauseToday(pauseMode === 'today', applyPauseStateChange, onNotice)
+            }
           >
             {pauseMode === 'today' ? '今天恢复' : '暂停今天'}
           </Button>
@@ -610,21 +627,31 @@ async function handleSiteEnabledChange(
 async function handlePauseTenMinutes(
   isPaused: boolean,
   onPauseStateChange: (globalPausedUntil: number) => void,
+  onNotice: (msg: string | null) => void,
 ): Promise<void> {
-  const response = isPaused
-    ? await messageClient.resumeGlobalPause()
-    : await messageClient.pauseTenMinutes();
-  onPauseStateChange(response.globalPausedUntil);
+  try {
+    const response = isPaused
+      ? await messageClient.resumeGlobalPause()
+      : await messageClient.pauseTenMinutes();
+    onPauseStateChange(response.globalPausedUntil);
+  } catch (error) {
+    onNotice(`暂停状态更新失败：${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 async function handlePauseToday(
   isPaused: boolean,
   onPauseStateChange: (globalPausedUntil: number) => void,
+  onNotice: (msg: string | null) => void,
 ): Promise<void> {
-  const response = isPaused
-    ? await messageClient.resumeGlobalPause()
-    : await messageClient.pauseToday(Date.now());
-  onPauseStateChange(response.globalPausedUntil);
+  try {
+    const response = isPaused
+      ? await messageClient.resumeGlobalPause()
+      : await messageClient.pauseToday(Date.now());
+    onPauseStateChange(response.globalPausedUntil);
+  } catch (error) {
+    onNotice(`暂停状态更新失败：${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 async function handleStartContinuousLearning(
