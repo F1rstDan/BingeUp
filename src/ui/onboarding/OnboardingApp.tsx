@@ -184,7 +184,9 @@ export function OnboardingApp(): JSX.Element {
 
       {errorMsg !== null && (
         <Card className="bingeup-onboarding-error">
-          <p className="bingeup-onboarding-error-text">出错了：{errorMsg}</p>
+          <p className="bingeup-onboarding-error-text" role="alert">
+            出错了：{errorMsg}
+          </p>
         </Card>
       )}
 
