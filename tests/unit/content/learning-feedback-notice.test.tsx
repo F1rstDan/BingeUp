@@ -147,7 +147,7 @@ describe('LearningFeedbackNotice', () => {
     expect(feedback).toHaveTextContent('吸收；理解');
     expect(feedback).toHaveTextContent('/əbˈzɔːrb/');
     expect(feedback).not.toHaveTextContent('Plants absorb sunlight.');
-    expect(queries.getByRole('button', { name: '词条详情' })).toBeInTheDocument();
+    expect(queries.getByRole('button', { name: '查看详细单词' })).toBeInTheDocument();
     expect(feedback).toHaveTextContent('使专心');
     expect(feedback).not.toHaveTextContent('学习信息');
     expect(feedback).not.toHaveTextContent('good');
@@ -180,6 +180,7 @@ describe('LearningFeedbackNotice', () => {
     expect(shadowRoot.querySelector('[class*="animal-ribbon"]')).toBeNull();
     expect(LEARNING_FEEDBACK_CSS).toContain('font-size: 34px');
     expect(LEARNING_FEEDBACK_CSS).not.toContain('bingeup-feedback-details-toggle');
+    expect(LEARNING_FEEDBACK_CSS).toContain('bingeup-learning-feedback__detail');
     expect(LEARNING_FEEDBACK_CSS).toContain('overflow-wrap: anywhere');
     expect(LEARNING_FEEDBACK_CSS).toContain('conic-gradient(');
     expect(LEARNING_FEEDBACK_CSS).toContain('1px dashed var(--animal-border-color-light)');
@@ -247,7 +248,7 @@ describe('LearningFeedbackNotice', () => {
     expect(feedback).toHaveTextContent('v.');
     expect(feedback).toHaveTextContent('补充义项');
     expect(feedback).toHaveTextContent('v. 使专心');
-    expect(queries.getByRole('button', { name: '词条详情' })).toHaveAttribute(
+    expect(queries.getByRole('button', { name: '查看详细单词' })).toHaveAttribute(
       'aria-expanded',
       'false',
     );
@@ -260,21 +261,29 @@ describe('LearningFeedbackNotice', () => {
     expect(queryFeedback()).toBeNull();
   });
 
-  it('词条详情只展开当前义项的例句与译文', () => {
+  it('图标按钮切换为详细单词后展示当前义项的例句与译文', () => {
     const { feedback, queries } = showNotice();
-    const details = queries.getByRole('button', { name: '词条详情' });
+    const details = queries.getByRole('button', { name: '查看详细单词' });
 
     fireEvent.click(details);
 
-    expect(queries.getByRole('button', { name: '收起词条详情' })).toHaveAttribute(
+    expect(queries.getByRole('button', { name: '返回答题摘要' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
-    const panel = feedback.querySelector('.bingeup-word-summary__details');
-    expect(panel).toHaveTextContent('Plants absorb sunlight.');
-    expect(panel).toHaveTextContent('植物吸收阳光。');
-    expect(panel).not.toHaveTextContent('吸收；理解');
-    expect(panel).not.toHaveTextContent('使专心');
+    expect(feedback).toHaveTextContent('Plants absorb sunlight.');
+    expect(feedback).toHaveTextContent('植物吸收阳光。');
+    expect(feedback).toHaveTextContent('吸收；理解');
+    expect(feedback).toHaveTextContent('使专心');
+  });
+
+  it('展开详细单词后不会按默认时长自动关闭', () => {
+    const { queries } = showNotice();
+    fireEvent.click(queries.getByRole('button', { name: '查看详细单词' }));
+
+    advanceTime(LEARNING_FEEDBACK_DURATION_MS + 100);
+
+    expect(queryFeedback()).not.toBeNull();
   });
 
   it('太难了纠正成功后隐藏评分按钮，并重启 2 秒关闭倒计时', async () => {

@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { Button } from 'animal-island-ui';
 import {
+  ArrowLeft01Icon,
   BadgeXIcon,
+  BookOpen01Icon,
   Cancel01Icon,
   CheckmarkBadge03Icon,
   MountainIcon,
@@ -60,6 +62,7 @@ export function LearningFeedback({
   const [tooHardSaved, setTooHardSaved] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [countdownProgress, setCountdownProgress] = useState(staticPreview ? 0.45 : 0);
   const [countdownCancelled, setCountdownCancelled] = useState(false);
   const [countdownStarted, setCountdownStarted] = useState(!staticPreview);
@@ -72,6 +75,7 @@ export function LearningFeedback({
   const canMarkTooEasy = result.isCorrect && onTooEasy !== undefined;
   const canMarkTooHard = result.isCorrect && onTooHard !== undefined;
   const ownerId = useId();
+  const detailPanelId = useId();
   const speech = useLocalSpeech(ownerId);
   const speechBusy =
     speech.state.ownerId === ownerId &&
@@ -124,6 +128,7 @@ export function LearningFeedback({
       markingTooEasy ||
       markingTooHard ||
       speechBusy ||
+      detailsOpen ||
       exiting ||
       failure !== null
     )
@@ -152,6 +157,7 @@ export function LearningFeedback({
     markingTooEasy,
     markingTooHard,
     speechBusy,
+    detailsOpen,
     exiting,
     failure,
     staticPreview,
@@ -292,6 +298,20 @@ export function LearningFeedback({
           // 用户主动操作反馈按钮时，按键只作用于该按钮，不触发下一题快捷键。
           onKeyDown={(event) => event.stopPropagation()}
         >
+          <span className="bingeup-learning-feedback__detail-control">
+            <Button
+              className="bingeup-learning-feedback__detail"
+              type="text"
+              size="small"
+              icon={<HugeIcon icon={detailsOpen ? ArrowLeft01Icon : BookOpen01Icon} size={18} />}
+              aria-label={detailsOpen ? '返回答题摘要' : '查看详细单词'}
+              aria-expanded={detailsOpen}
+              aria-controls={detailPanelId}
+              title={detailsOpen ? '返回答题摘要' : '查看详细单词'}
+              disabled={exiting}
+              onClick={() => setDetailsOpen((open) => !open)}
+            />
+          </span>
           <span
             className="bingeup-learning-feedback__close-control"
             data-countdown-cancelled={countdownCancelled}
@@ -323,9 +343,13 @@ export function LearningFeedback({
               <span>{result.isCorrect ? '答对了' : '答错了'}</span>
             </span>
           </div>
-          <div className="bingeup-learning-feedback__content">
+          <div
+            className="bingeup-learning-feedback__content"
+            id={detailPanelId}
+            data-detailed={detailsOpen}
+          >
             <WordSummary
-              key={result.reviewLogId}
+              key={`${result.reviewLogId}:${detailsOpen ? 'details' : 'summary'}`}
               ownerId={ownerId}
               data={{
                 word: explanation.word,
@@ -339,11 +363,14 @@ export function LearningFeedback({
                 definitionTranslationZh: explanation.definitionTranslationZh,
                 collocations: explanation.collocations,
                 usageTipZh: explanation.usageTipZh,
+                additionalPrimarySenses: detailsOpen
+                  ? explanation.additionalPrimarySenses
+                  : undefined,
               }}
               wordClassName="bingeup-learning-feedback__word"
               disabled={actionsLocked || exiting}
-              showExample={false}
-              showExampleInDetails
+              showExample={detailsOpen}
+              showDetailsToggle={detailsOpen}
             />
             {hasSubmittedAnswer && (
               <div className="bingeup-learning-feedback__submitted-answer">

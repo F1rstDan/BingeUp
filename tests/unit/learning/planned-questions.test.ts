@@ -335,7 +335,9 @@ describe('多主释义固定题组运行时', () => {
       definitionEn: 'freedom from restraint or worry',
       usageTipZh: '常用于 with abandon 这一搭配。',
     });
-    expect(question.explanation).not.toHaveProperty('additionalPrimarySenses');
+    expect(question.explanation.additionalPrimarySenses).toEqual([
+      MULTI_SENSE_WORD.additionalPrimarySenses![1],
+    ]);
   });
 
   it('中选英以选中义项的中文为题面，并返回同一义项解释', async () => {

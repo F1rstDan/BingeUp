@@ -395,7 +395,8 @@ interface LayoutFeedbackState {
   closeText: string | null;
   closeVisible: boolean;
   closeHit: boolean;
-  detailsButton: boolean;
+  detailsButtonLabel: string | null;
+  detailsExpanded: string | null;
   phonetic: string;
   wordSpeechLabel: string | null;
   wordSpeechBorderWidth: string;
@@ -445,6 +446,9 @@ async function inspectLayout(page: Page): Promise<LayoutState> {
     const feedback = feedbackShadow?.querySelector<HTMLElement>('.bingeup-learning-feedback');
     const close =
       feedback?.querySelector<HTMLButtonElement>('button.bingeup-learning-feedback__close') ?? null;
+    const details =
+      feedback?.querySelector<HTMLButtonElement>('button.bingeup-learning-feedback__detail') ??
+      null;
     const closeRect = close?.getBoundingClientRect();
     const closeHit =
       closeRect && feedbackShadow
@@ -476,11 +480,8 @@ async function inspectLayout(page: Page): Promise<LayoutState> {
             closeText: close?.getAttribute('aria-label') ?? null,
             closeVisible: close ? close.getBoundingClientRect().width > 0 : false,
             closeHit,
-            detailsButton: Boolean(
-              [...feedback.querySelectorAll('button')].find((button) =>
-                /详情/.test(button.textContent ?? ''),
-              ),
-            ),
+            detailsButtonLabel: details?.getAttribute('aria-label') ?? null,
+            detailsExpanded: details?.getAttribute('aria-expanded') ?? null,
             phonetic:
               feedback.querySelector('.bingeup-new-word-phonetic')?.textContent?.trim() ?? '',
             wordSpeechLabel: wordSpeech?.getAttribute('aria-label') ?? null,
@@ -1016,12 +1017,24 @@ test.describe('M5 视频遮罩原版视觉（合成 Bilibili 页面）', () => {
       expect(feedback.closeText).toBe('关闭');
       expect(feedback.closeVisible).toBe(true);
       expect(feedback.closeHit).toBe(true);
-      expect(feedback.detailsButton).toBe(false);
+      expect(feedback.detailsButtonLabel).toBe('查看详细单词');
+      expect(feedback.detailsExpanded).toBe('false');
       expect(feedback.phonetic).toMatch(/\//);
       expect(feedback.wordSpeechLabel).toMatch(/朗读单词/);
       expect(feedback.wordSpeechBorderStyle).not.toBe('dashed');
       expect(Number.parseFloat(feedback.wordSpeechBorderWidth)).toBe(0);
       expect(feedback.example).toBeNull();
+
+      await page.evaluate(() => {
+        document
+          .getElementById('bingeup-learning-feedback-notice')
+          ?.shadowRoot?.querySelector<HTMLButtonElement>('button.bingeup-learning-feedback__detail')
+          ?.click();
+      });
+      await expect
+        .poll(async () => (await inspectLayout(page)).feedback?.detailsExpanded, { timeout: 2_000 })
+        .toBe('true');
+      expect((await inspectLayout(page)).feedback?.detailsButtonLabel).toBe('返回答题摘要');
 
       const feedbackRect = await page.evaluate(() => {
         const element = document

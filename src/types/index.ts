@@ -368,6 +368,8 @@ export interface QuestionExplanation extends SenseDetails {
   phonetic?: string;
   partOfSpeech: string[];
   meanings: string[];
+  /** 当前义项之外的其他主释义，只用于详情展示。 */
+  additionalPrimarySenses?: PrimarySense[];
   /** 其他常见义项，只用于详情展示。 */
   secondaryMeanings?: SecondaryMeaning[];
   exampleSentence?: string;

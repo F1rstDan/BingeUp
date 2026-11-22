@@ -74,11 +74,17 @@ function senseAt(word: WordRecord, senseIndex: number): ResolvedSense {
 
 function explanationFor(word: WordRecord, senseIndex: number): QuestionExplanation {
   const sense = senseAt(word, senseIndex);
+  const additionalPrimarySenses = word.additionalPrimarySenses?.filter(
+    (_item, index) => index + 1 !== senseIndex,
+  );
   return {
     word: word.word,
     phonetic: word.phonetic,
     partOfSpeech: [sense.partOfSpeech],
     meanings: [sense.meaningZh],
+    ...(additionalPrimarySenses?.length
+      ? { additionalPrimarySenses: additionalPrimarySenses.map((item) => ({ ...item })) }
+      : {}),
     definitionEn: sense.definitionEn,
     definitionTranslationZh: sense.definitionTranslationZh,
     collocations: sense.collocations?.map((item) => ({ ...item })),
