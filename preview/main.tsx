@@ -2,6 +2,10 @@
 import './chrome-shim';
 // 文档级原版样式：预览页外壳、Portal（Modal）与 @font-face 字体都来自这里。
 import 'animal-island-ui/style';
+// Modal 会 Portal 到 document.body；共享词条样式必须在文档层加载，不能只放进页面 ShadowRoot。
+import '@/ui/overlay/word-summary.css';
+import '@/ui/speech/speech-controls.css';
+import '@/entrypoints/dictionary/dictionary-detail.css';
 import { createRoot } from 'react-dom/client';
 import '@/ui/styles/base.css';
 import './preview.css';

@@ -302,10 +302,7 @@ function DictionaryStage(): JSX.Element {
       hint="使用真实词库包搜索英文词形与中文释义；打开详情可查看完整释义、例句和本地朗读"
     >
       <div className="preview-browser-frame">
-        <ShadowFrame
-          pageCss={`${dictionaryCss}\n${WORD_SUMMARY_CSS}\n${SPEECH_CONTROLS_CSS}`}
-          canvasClassName="preview-canvas preview-canvas-page"
-        >
+        <ShadowFrame pageCss={dictionaryCss} canvasClassName="preview-canvas preview-canvas-page">
           <DictionaryApp />
         </ShadowFrame>
       </div>

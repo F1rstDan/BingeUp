@@ -157,12 +157,6 @@ body {
   font-weight: 700;
 }
 
-.bingeup-dictionary-detail {
-  width: 100%;
-  min-width: 0;
-  padding: 4px 0;
-}
-
 .bingeup-dictionary > .island-footer {
   margin-top: var(--island-space-sm);
 }
