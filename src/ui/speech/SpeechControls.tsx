@@ -186,5 +186,3 @@ export function ExampleSpeechPanel({
     </div>
   );
 }
-
-/** 两个 ShadowRoot 共用的朗读控件样式；颜色全部来自 --animal-* 令牌。 */

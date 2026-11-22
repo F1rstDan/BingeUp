@@ -18,6 +18,24 @@ test.describe('内置词库', () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('heading', { name: 'abandon' })).toBeVisible();
     await expect(dialog).toContainText('They had to abandon the car');
+    const layout = await dialog.evaluate((element) => {
+      const body = element.querySelector<HTMLElement>('[id$="-body"]');
+      const detail = element.querySelector<HTMLElement>('.bingeup-dictionary-detail');
+      const word = element.querySelector<HTMLElement>('.bingeup-word-summary__word');
+      const dialogRect = element.getBoundingClientRect();
+      const bodyRect = body?.getBoundingClientRect();
+      const detailRect = detail?.getBoundingClientRect();
+      const wordRect = word?.getBoundingClientRect();
+      return {
+        bodyWidth: bodyRect?.width ?? 0,
+        detailWidth: detailRect?.width ?? 0,
+        wordCenterOffset: wordRect
+          ? Math.abs(wordRect.left + wordRect.width / 2 - (dialogRect.left + dialogRect.width / 2))
+          : Number.POSITIVE_INFINITY,
+      };
+    });
+    expect(layout.detailWidth).toBeGreaterThan(layout.bodyWidth * 0.95);
+    expect(layout.wordCenterOffset).toBeLessThan(2);
     expect(errors).toEqual([]);
 
     await page.close();
