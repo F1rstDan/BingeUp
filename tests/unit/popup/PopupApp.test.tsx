@@ -183,7 +183,13 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
       onboardingCompleted: true,
       globalPausedUntil: 0,
       stats: {
-        today: { completedQuestions: 3, reviewedWords: 2, newWords: 1 },
+        today: {
+          completedQuestions: 3,
+          reviewedWords: 2,
+          newWords: 1,
+          longTermCompleted: 2,
+          longTermAccuracy: 0.5,
+        },
         dueReviewCount: 0,
       },
     });
@@ -193,6 +199,8 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
     expect(await screen.findByText('今日自然完成题目')).toBeInTheDocument();
     expect(screen.getByText('今日复习词')).toBeInTheDocument();
     expect(screen.getByText('今日新词')).toBeInTheDocument();
+    expect(screen.getByText('2 · 50%')).toBeInTheDocument();
+    expect(screen.getByText('长期复习 · 正确率')).toBeInTheDocument();
   });
 
   it('今日新词显示每日上限', async () => {

@@ -428,6 +428,14 @@ function PopupView({
     dailyNewWordLimit === null
       ? (stats?.today.newWords ?? '—')
       : `${stats?.today.newWords ?? '—'} / ${dailyNewWordLimit}`;
+  const longTermAccuracy =
+    stats?.today.longTermCompleted !== undefined &&
+    stats.today.longTermCompleted > 0 &&
+    stats.today.longTermAccuracy !== undefined
+      ? `${Math.round(stats.today.longTermAccuracy * 100)}%`
+      : '—';
+  const longTermValue =
+    stats === undefined ? '—' : `${stats.today.longTermCompleted ?? 0} · ${longTermAccuracy}`;
   const siteControl = displayState.canAddCustomSite ? (
     <Button
       size="small"
@@ -507,16 +515,8 @@ function PopupView({
             <span>今日连续完成题目</span>
           </div>
           <div className="bingeup-metric">
-            <strong>{stats?.today.longTermCompleted ?? '—'}</strong>
-            <span>今日长期复习题目</span>
-          </div>
-          <div className="bingeup-metric">
-            <strong>
-              {stats?.today.longTermAccuracy === undefined || stats.today.longTermCompleted === 0
-                ? '—'
-                : `${Math.round(stats.today.longTermAccuracy * 100)}%`}
-            </strong>
-            <span>今日长期复习正确率</span>
+            <strong>{longTermValue}</strong>
+            <span>长期复习 · 正确率</span>
           </div>
         </div>
       </IslandSection>
