@@ -214,7 +214,6 @@ class OverlayErrorBoundary extends Component<
 /** Learning overlay controller mounted in an isolated Shadow DOM root. */
 export class OverlayController implements OverlayPort {
   private host: HTMLElement | null = null;
-  private shadow: ShadowRoot | null = null;
   private root: Root | null = null;
   private actionHandler: ((action: OverlayAction) => unknown | Promise<unknown>) | null = null;
   private target: HTMLElement | DOMRect | null = null;
@@ -287,7 +286,6 @@ export class OverlayController implements OverlayPort {
     const mountPoint = document.createElement('div');
     shadow.appendChild(mountPoint);
     this.host = host;
-    this.shadow = shadow;
     this.hostObserver = new MutationObserver(() => {
       if (this.host !== null && !this.host.isConnected && !this.recoveryRequested) {
         this.recoveryRequested = true;
@@ -312,7 +310,6 @@ export class OverlayController implements OverlayPort {
     if (this.host !== null && this.host.parentNode !== null)
       this.host.parentNode.removeChild(this.host);
     this.host = null;
-    this.shadow = null;
     this.target = null;
   }
   private startTracking(): void {

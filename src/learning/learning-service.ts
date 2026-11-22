@@ -616,8 +616,7 @@ export class LearningService {
         throw new Error('这道题之后已有新的答题记录，无法纠正评分');
       }
 
-      const originalRating = log.rating;
-      const correctedRating = this.applyCorrection(originalRating, correction);
+      const correctedRating = this.applyCorrection(correction);
 
       log.rating = correctedRating;
       log.userCorrection = correction;
@@ -811,7 +810,7 @@ export class LearningService {
   }
 
   /** 应用用户纠正（Issue #7 验收标准 5）。 */
-  private applyCorrection(rating: ReviewRating, correction: UserCorrection): ReviewRating {
+  private applyCorrection(correction: UserCorrection): ReviewRating {
     if (correction === 'guessed') {
       // 蒙对的：降低到 again（重新学习）
       return 'again';
