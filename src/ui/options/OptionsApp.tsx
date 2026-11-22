@@ -260,6 +260,18 @@ export function OptionsApp(): JSX.Element {
     });
   }, [load, showNotice]);
 
+  const requestRemoveSite = useCallback(
+    (entry: SiteEntry) => {
+      setConfirm({
+        title: '删除网站',
+        message: `确定要删除 ${entry.hostname} 吗？这会移除网站设置；自定义网站的访问权限也会释放。学习进度不会删除。`,
+        okLabel: '删除',
+        onConfirm: () => void handleRemoveSite(entry.hostname, load, showNotice),
+      });
+    },
+    [load, showNotice],
+  );
+
   const confirmModal = (
     <Modal
       open={confirm !== null}
@@ -590,7 +602,7 @@ export function OptionsApp(): JSX.Element {
               onTriggersChange={(triggers) =>
                 void handleSiteTriggersChange(entry.hostname, triggers, load, showNotice)
               }
-              onRemove={() => void handleRemoveSite(entry.hostname, load, showNotice)}
+              onRemove={() => requestRemoveSite(entry)}
             />
           ))}
         </div>
