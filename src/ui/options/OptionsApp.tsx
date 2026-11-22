@@ -236,7 +236,7 @@ export function OptionsApp(): JSX.Element {
     setConfirm({
       title: '清除全部数据',
       message:
-        '确定要清除全部本地数据吗？此操作不可撤销，将删除所有学习数据、设置与词库，恢复到初始状态。',
+        '确定要清除全部本地数据吗？此操作不可撤销，将删除所有学习数据、设置与网站配置，恢复到初始状态；内置词库仍可继续使用。',
       okLabel: '清除全部数据',
       onConfirm: () => void handleClearAll(load, showNotice),
     });
@@ -615,7 +615,7 @@ export function OptionsApp(): JSX.Element {
       <Card className="bingeup-card">
         {/* AC4：数据管理 */}
         <p className="bingeup-hint">
-          恢复默认只重置学习设置；清除学习进度会删除学习卡、复习日志和学习会话；清除全部数据还会删除网站设置和本地词库。
+          恢复默认只重置学习设置；清除学习进度会删除学习卡、复习日志和学习会话；清除全部数据还会删除设置与网站配置。内置词库始终随扩展提供。
         </p>
         <div className="bingeup-actions">
           <Button type="primary" onClick={() => void handleExport(showNotice)}>

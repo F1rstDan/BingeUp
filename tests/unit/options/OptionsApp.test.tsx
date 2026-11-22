@@ -1137,6 +1137,7 @@ describe('OptionsApp — Issue #10', () => {
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/确定要清除全部本地数据吗/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/内置词库仍可继续使用/)).toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
 
