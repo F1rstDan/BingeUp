@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Card, Input, Modal, Select, Switch, Tabs, Tag, Title } from 'animal-island-ui';
-import { ExternalLinkIcon, VolumeHighIcon } from '@hugeicons/core-free-icons';
+import { BookOpen01Icon, ExternalLinkIcon, VolumeHighIcon } from '@hugeicons/core-free-icons';
 import { HugeIcon } from '@/ui/icons/HugeIcon';
 import { messageClient } from '@/messaging/message-client';
 import { BUILT_IN_DECKS } from '@/dictionary/built-in/decks';
@@ -548,6 +548,15 @@ export function OptionsApp(): JSX.Element {
       </div>
 
       <div className="bingeup-actions bingeup-learning-actions">
+        <Button
+          icon={<HugeIcon icon={BookOpen01Icon} size={15} />}
+          title="在新页面打开内置词库"
+          onClick={() =>
+            void chrome.tabs.create({ url: chrome.runtime.getURL('/dictionary.html') })
+          }
+        >
+          浏览词库
+        </Button>
         <Button
           icon={<HugeIcon icon={ExternalLinkIcon} size={15} />}
           title="在新页面打开学习统计"

@@ -3,9 +3,9 @@ import islandCss from 'animal-island-ui/style?raw';
 import { buildIslandShadowStyleBundle } from '@/ui/island/shadow-styles';
 import { OVERLAY_SHELL_CSS as CURRENT_OVERLAY_SHELL_CSS } from '@/content/overlay-controller';
 import { OverlayApp } from '@/ui/overlay/OverlayApp';
-import { WORD_SUMMARY_CSS } from '@/ui/overlay/WordSummary';
+import { WORD_SUMMARY_CSS } from '@/ui/overlay/word-summary-styles';
 import { LearningFeedbackNotice } from '@/content/learning-feedback-notice';
-import { SPEECH_CONTROLS_CSS } from '@/ui/speech/SpeechControls';
+import { SPEECH_CONTROLS_CSS } from '@/ui/speech/speech-controls-styles';
 import type { CorrectionResult, LearningItem, OverlayAction, SubmissionResult } from '@/types';
 
 import { previewAssetUrl } from './font-assets';

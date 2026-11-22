@@ -276,6 +276,19 @@ describe('OptionsApp — Issue #10', () => {
     });
   });
 
+  it('点击浏览词库在新标签页打开内置词库', async () => {
+    renderOptions();
+
+    const button = await screen.findByRole('button', { name: '浏览词库' });
+    expect(button.querySelector('svg')).not.toBeNull();
+    expect(button).toHaveAttribute('title', '在新页面打开内置词库');
+    fireEvent.click(button);
+
+    expect(chrome.tabs.create).toHaveBeenCalledWith({
+      url: 'chrome-extension://test-id/dictionary.html',
+    });
+  });
+
   // ── AC1：学习设置 ──────────────────────────────────────
 
   it('加载后显示所有学习设置字段（AC1）', async () => {

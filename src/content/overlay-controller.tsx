@@ -5,8 +5,8 @@ import { AlertCircleIcon } from 'naive-icons';
 import { getIslandShadowStyleBundle, registerIslandFontFaces } from '@/ui/island/shadow-styles';
 import { OverlayApp } from '@/ui/overlay/OverlayApp';
 import { OVERLAY_VIEWPORT_FALLBACK_MAX_HEIGHT } from '@/ui/overlay/layout';
-import { WORD_SUMMARY_CSS } from '@/ui/overlay/WordSummary';
-import { SPEECH_CONTROLS_CSS } from '@/ui/speech/SpeechControls';
+import { WORD_SUMMARY_CSS } from '@/ui/overlay/word-summary-styles';
+import { SPEECH_CONTROLS_CSS } from '@/ui/speech/speech-controls-styles';
 import type { LearningItem, OverlayAction, OverlayMode } from '@/types';
 import type { OverlayOpenOptions, OverlayPort } from '@/content/content-controller';
 

@@ -1,0 +1,102 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { DictionaryBrowserData } from '@/dictionary/browser-data';
+import { DictionaryApp } from '@/ui/dictionary/DictionaryApp';
+
+const DATA: DictionaryBrowserData = {
+  words: [
+    {
+      id: 'w-abandon',
+      word: 'abandon',
+      lemma: 'abandon',
+      phonetic: '/əˈbændən/',
+      partOfSpeech: ['v.'],
+      coreMeaningZh: ['放弃'],
+      additionalPrimarySenses: [
+        {
+          partOfSpeech: 'n.',
+          meaningZh: '放任',
+          exampleSentence: 'She danced with abandon.',
+          exampleTranslation: '她尽情地跳舞。',
+          surfaceFormInExample: 'abandon',
+        },
+      ],
+      exampleSentence: 'They had to abandon the car.',
+      exampleTranslation: '他们不得不弃车。',
+      definitionEn: 'to leave something behind',
+      collocations: [{ en: 'abandon a plan', zh: '放弃计划' }],
+      difficulty: 1,
+      frequencyRank: 20,
+      source: 'test',
+      license: 'test',
+      deckIds: ['deck-daily-high-frequency', 'deck-cet4'],
+      searchText: 'abandon 放弃 放任 leave behind',
+    },
+    {
+      id: 'w-able',
+      word: 'able',
+      lemma: 'able',
+      partOfSpeech: ['adj.'],
+      coreMeaningZh: ['能够'],
+      exampleSentence: 'She is able to swim.',
+      exampleTranslation: '她会游泳。',
+      difficulty: 1,
+      frequencyRank: 2,
+      source: 'test',
+      license: 'test',
+      deckIds: ['deck-daily-high-frequency'],
+      searchText: 'able 能够 ability',
+    },
+  ],
+};
+
+describe('DictionaryApp', () => {
+  it('搜索词条并打开详细单词', async () => {
+    const loadData = vi.fn().mockResolvedValue(DATA);
+    render(<DictionaryApp loadData={loadData} />);
+
+    expect(await screen.findByText('共 2 个词条')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'abandon' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'able' })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('搜索词库'), { target: { value: '放弃' } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'abandon' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'able' })).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '查看 abandon 的详情' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'abandon' })).toBeInTheDocument();
+    expect(dialog).toHaveTextContent('They had to abandon the car.');
+    expect(dialog).toHaveTextContent('放任');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('没有结果时显示空状态', async () => {
+    render(<DictionaryApp loadData={async () => DATA} />);
+
+    fireEvent.change(await screen.findByLabelText('搜索词库'), {
+      target: { value: '不存在的词' },
+    });
+
+    expect(await screen.findByText('没有找到匹配的单词')).toBeInTheDocument();
+  });
+
+  it('加载失败后可以重试', async () => {
+    const loadData = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('词库资源损坏'))
+      .mockResolvedValueOnce(DATA);
+
+    render(<DictionaryApp loadData={loadData} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('词库加载失败：词库资源损坏');
+
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    expect(await screen.findByText('共 2 个词条')).toBeInTheDocument();
+    expect(loadData).toHaveBeenCalledTimes(2);
+  });
+});

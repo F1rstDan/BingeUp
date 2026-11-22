@@ -3,8 +3,8 @@ import type { StartLearningResponse } from '@/messaging/messages';
 import type { CorrectionResult, SubmissionResult } from '@/types';
 import { getIslandShadowStyleBundle, registerIslandFontFaces } from '@/ui/island/shadow-styles';
 import { LearningFeedback } from '@/ui/overlay/LearningFeedback';
-import { WORD_SUMMARY_CSS } from '@/ui/overlay/WordSummary';
-import { SPEECH_CONTROLS_CSS } from '@/ui/speech/SpeechControls';
+import { WORD_SUMMARY_CSS } from '@/ui/overlay/word-summary-styles';
+import { SPEECH_CONTROLS_CSS } from '@/ui/speech/speech-controls-styles';
 
 const NOTICE_ID = 'bingeup-learning-feedback-notice';
 
@@ -35,6 +35,10 @@ export const LEARNING_FEEDBACK_CSS = `
   .bingeup-learning-feedback__close-control {
     position: absolute; top: 23px; right: 27px; z-index: 2;
     display: grid; width: 40px; height: 40px; place-items: center; pointer-events: none;
+  }
+  .bingeup-learning-feedback__detail-control {
+    position: absolute; top: 23px; left: 27px; z-index: 2;
+    display: grid; width: 40px; height: 40px; place-items: center;
   }
   .bingeup-learning-feedback__close-control::before {
     content: ""; position: absolute; inset: 0; border: 1px solid var(--animal-border-color-light);
@@ -72,6 +76,24 @@ export const LEARNING_FEEDBACK_CSS = `
   .bingeup-learning-feedback__close:active:not(:disabled) {
     background: color-mix(in srgb, var(--animal-error-color) 24%, transparent);
   }
+  .bingeup-learning-feedback__detail {
+    width: 32px; height: 32px; min-width: 32px; padding: 0;
+    border: var(--animal-border-width) solid var(--animal-border-color); border-radius: 50%;
+    background: color-mix(in srgb, var(--animal-bg-color) 38%, transparent);
+    color: var(--animal-text-color-secondary); box-shadow: none;
+    transition: background var(--animal-motion-duration-fast) var(--animal-motion-ease),
+      border-color var(--animal-motion-duration-fast) var(--animal-motion-ease),
+      color var(--animal-motion-duration-fast) var(--animal-motion-ease);
+  }
+  .bingeup-learning-feedback__detail:hover:not(:disabled),
+  .bingeup-learning-feedback__detail[aria-expanded="true"] {
+    border-color: var(--animal-primary-color);
+    background: color-mix(in srgb, var(--animal-primary-color) 12%, transparent);
+    color: var(--animal-primary-color);
+  }
+  .bingeup-learning-feedback__detail:focus-visible {
+    outline: 2px solid var(--animal-primary-color); outline-offset: 2px;
+  }
   .bingeup-learning-feedback__status {
     display: flex; flex: none; align-items: center; justify-content: center;
     gap: var(--animal-spacing-sm); width: 100%;
@@ -97,6 +119,7 @@ export const LEARNING_FEEDBACK_CSS = `
     width: 100%; min-width: 0; min-height: 0; color: var(--animal-text-color);
     text-align: center; overflow-wrap: anywhere; overflow-y: auto;
   }
+  .bingeup-learning-feedback__content[data-detailed="true"] { text-align: left; }
   .bingeup-learning-feedback__word {
     margin: 0; color: var(--animal-text-color); font-size: 34px; font-weight: 900;
     line-height: 1.2; letter-spacing: 0.01em; overflow-wrap: anywhere;

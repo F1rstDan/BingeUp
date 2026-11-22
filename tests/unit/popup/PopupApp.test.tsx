@@ -922,4 +922,27 @@ describe('PopupApp — 标题栏固定入口（工单 #39）', () => {
       url: 'chrome-extension://test-id/stats.html',
     });
   });
+
+  it('点击“浏览词库”在扩展页打开内置词库', async () => {
+    const stub = installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
+    getPopupData.mockResolvedValue({
+      site: {
+        hostname: 'www.bilibili.com',
+        enabled: true,
+        mode: 'full-adaptation',
+        firstQuestionPending: false,
+      },
+      onboardingCompleted: true,
+      globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
+    });
+
+    render(<PopupApp />);
+
+    await screen.findByText('可学习');
+    fireEvent.click(screen.getByRole('button', { name: '浏览词库' }));
+    expect(stub.tabs.create).toHaveBeenCalledWith({
+      url: 'chrome-extension://test-id/dictionary.html',
+    });
+  });
 });

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
  * 加载真实 MV3 扩展的 Playwright fixture（Issue #27）。
  *
  * 通过 launchPersistentContext + --load-extension 加载已构建的 chrome-mv3 产物，
- * 从 service worker URL 解析扩展 ID，并提供打开扩展内部页面（popup/options/stats）的辅助。
+ * 从 service worker URL 解析扩展 ID，并提供打开扩展内部页面的辅助。
  */
 
 const currentDir = dirname(fileURLToPath(import.meta.url));

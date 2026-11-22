@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Button, Card, Tag } from 'animal-island-ui';
+import dictionaryCss from '@/entrypoints/dictionary/dictionary.css?raw';
 import optionsCss from '@/entrypoints/options/options.css?raw';
 import onboardingCss from '@/entrypoints/onboarding/onboarding.css?raw';
 import popupCss from '@/entrypoints/popup/popup.css?raw';
@@ -10,9 +11,10 @@ import { showPlaybackRecoveryNotice } from '@/content/playback-recovery-notice';
 import { LEARNING_FEEDBACK_CSS, LearningFeedbackNotice } from '@/content/learning-feedback-notice';
 import { LearningFeedback } from '@/ui/overlay/LearningFeedback';
 import { OVERLAY_VIEWPORT_FALLBACK_MAX_HEIGHT } from '@/ui/overlay/layout';
-import { WORD_SUMMARY_CSS } from '@/ui/overlay/WordSummary';
-import { SPEECH_CONTROLS_CSS } from '@/ui/speech/SpeechControls';
+import { WORD_SUMMARY_CSS } from '@/ui/overlay/word-summary-styles';
+import { SPEECH_CONTROLS_CSS } from '@/ui/speech/speech-controls-styles';
 import { OnboardingApp } from '@/ui/onboarding/OnboardingApp';
+import { DictionaryApp } from '@/ui/dictionary/DictionaryApp';
 import { OptionsApp } from '@/ui/options/OptionsApp';
 import { PopupApp } from '@/ui/popup/PopupApp';
 import { StatsApp } from '@/ui/stats/StatsApp';
@@ -288,6 +290,24 @@ function StatsStage(): JSX.Element {
             <StatsApp />
           </ShadowFrame>
         )}
+      </div>
+    </PreviewCard>
+  );
+}
+
+function DictionaryStage(): JSX.Element {
+  return (
+    <PreviewCard
+      title="内置词库"
+      hint="使用真实词库包搜索英文词形与中文释义；打开详情可查看完整释义、例句和本地朗读"
+    >
+      <div className="preview-browser-frame">
+        <ShadowFrame
+          pageCss={`${dictionaryCss}\n${WORD_SUMMARY_CSS}\n${SPEECH_CONTROLS_CSS}`}
+          canvasClassName="preview-canvas preview-canvas-page"
+        >
+          <DictionaryApp />
+        </ShadowFrame>
       </div>
     </PreviewCard>
   );
@@ -725,8 +745,16 @@ export function ReviewApp(): JSX.Element {
       </Section>
 
       <Section
+        id="dictionary"
+        title="4 · 内置词库"
+        description="真实 DictionaryApp + 随包词库：输入英文或中文搜索，打开详情查看完整词条与本地朗读。"
+      >
+        <DictionaryStage />
+      </Section>
+
+      <Section
         id="onboarding"
-        title="4 · 安装引导"
+        title="5 · 安装引导"
         description="真实 OnboardingApp：选择页可交互；完成页由预览脚本自动点击「完成引导」后展示（按钮「关闭」在预览页不生效）。"
       >
         <div className="preview-grid preview-grid--two">
@@ -736,7 +764,7 @@ export function ReviewApp(): JSX.Element {
 
       <Section
         id="overlay"
-        title="5 · 视频遮罩（Shadow DOM）"
+        title="6 · 视频遮罩（Shadow DOM）"
         description="复刻 overlay-controller 的挂载与样式管线；每个遮罩可切换标准与视口回退两种形态，动作会记录在下方。"
       >
         <OverlayStages />
@@ -744,7 +772,7 @@ export function ReviewApp(): JSX.Element {
 
       <Section
         id="notices"
-        title="6 · 附属提示"
+        title="7 · 附属提示"
         description="直接调用内容脚本的真实入口：答题反馈显示为右下角非模态提示，不遮挡或阻断页面操作；启用和播放恢复提示也显示在页面角落。"
       >
         <NoticesStage />

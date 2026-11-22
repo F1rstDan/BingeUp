@@ -3,6 +3,7 @@ import { Button, Card, Switch, Tag, Title, type TagColor } from 'animal-island-u
 import {
   AlertTriangleIcon,
   BanIcon,
+  BookIcon,
   CheckCircleIcon,
   PauseIcon,
   PlayIcon,
@@ -83,14 +84,26 @@ function PopupHeader(): JSX.Element {
         <img className="bingeup-brand-mascot" src={mascotUrl} alt="" aria-hidden="true" />
         <Title size="small">刷刷升级</Title>
       </div>
-      <Button
-        type="text"
-        size="small"
-        aria-label="设置"
-        title="设置"
-        icon={<SettingsIcon size={18} color="currentColor" />}
-        onClick={() => void chrome.runtime.openOptionsPage()}
-      />
+      <div className="bingeup-header-actions">
+        <Button
+          type="text"
+          size="small"
+          aria-label="浏览词库"
+          title="浏览词库"
+          icon={<BookIcon size={18} color="currentColor" />}
+          onClick={() =>
+            void chrome.tabs.create({ url: chrome.runtime.getURL('/dictionary.html') })
+          }
+        />
+        <Button
+          type="text"
+          size="small"
+          aria-label="设置"
+          title="设置"
+          icon={<SettingsIcon size={18} color="currentColor" />}
+          onClick={() => void chrome.runtime.openOptionsPage()}
+        />
+      </div>
     </header>
   );
 }

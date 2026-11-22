@@ -1,10 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  ExampleSpeechPanel,
-  SPEECH_CONTROLS_CSS,
-  SpeechControls,
-} from '@/ui/speech/SpeechControls';
+import { ExampleSpeechPanel, SpeechControls } from '@/ui/speech/SpeechControls';
 
 const speechMock = vi.hoisted(() => ({
   state: {
@@ -156,10 +153,11 @@ describe('SpeechControls', () => {
   });
 
   it('样式使用令牌、单色图标、可选中文字且例句区域无额外留白', () => {
-    expect(SPEECH_CONTROLS_CSS).toContain('var(--animal-text-color-secondary)');
-    expect(SPEECH_CONTROLS_CSS).toContain('path { fill: currentColor; stroke: currentColor; }');
-    expect(SPEECH_CONTROLS_CSS).toContain('user-select: text');
-    expect(SPEECH_CONTROLS_CSS).toContain('padding: 9px 11px');
-    expect(SPEECH_CONTROLS_CSS).not.toMatch(/#[0-9a-f]{3,8}/i);
+    const css = readFileSync('src/ui/speech/speech-controls.css', 'utf8');
+    expect(css).toContain('var(--animal-text-color-secondary)');
+    expect(css).toMatch(/fill:\s*currentColor;\s*stroke:\s*currentColor;/);
+    expect(css).toContain('user-select: text');
+    expect(css).toContain('padding: 9px 11px');
+    expect(css).not.toMatch(/#[0-9a-f]{3,8}/i);
   });
 });
