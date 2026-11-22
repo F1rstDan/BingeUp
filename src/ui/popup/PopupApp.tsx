@@ -523,7 +523,11 @@ function PopupView({
           <Button
             block
             onClick={() =>
-              void handlePauseTenMinutes(pauseMode === 'ten-minutes', applyPauseStateChange)
+              void handlePauseTenMinutes(
+                pauseMode === 'ten-minutes',
+                applyPauseStateChange,
+                onNotice,
+              )
             }
           >
             {pauseMode === 'ten-minutes'
@@ -532,7 +536,9 @@ function PopupView({
           </Button>
           <Button
             block
-            onClick={() => void handlePauseToday(pauseMode === 'today', applyPauseStateChange)}
+            onClick={() =>
+              void handlePauseToday(pauseMode === 'today', applyPauseStateChange, onNotice)
+            }
           >
             {pauseMode === 'today' ? '今天恢复' : '暂停今天'}
           </Button>
@@ -600,21 +606,31 @@ async function handleSiteEnabledChange(
 async function handlePauseTenMinutes(
   isPaused: boolean,
   onPauseStateChange: (globalPausedUntil: number) => void,
+  onNotice: (msg: string | null) => void,
 ): Promise<void> {
-  const response = isPaused
-    ? await messageClient.resumeGlobalPause()
-    : await messageClient.pauseTenMinutes();
-  onPauseStateChange(response.globalPausedUntil);
+  try {
+    const response = isPaused
+      ? await messageClient.resumeGlobalPause()
+      : await messageClient.pauseTenMinutes();
+    onPauseStateChange(response.globalPausedUntil);
+  } catch (error) {
+    onNotice(`暂停状态更新失败：${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 async function handlePauseToday(
   isPaused: boolean,
   onPauseStateChange: (globalPausedUntil: number) => void,
+  onNotice: (msg: string | null) => void,
 ): Promise<void> {
-  const response = isPaused
-    ? await messageClient.resumeGlobalPause()
-    : await messageClient.pauseToday(Date.now());
-  onPauseStateChange(response.globalPausedUntil);
+  try {
+    const response = isPaused
+      ? await messageClient.resumeGlobalPause()
+      : await messageClient.pauseToday(Date.now());
+    onPauseStateChange(response.globalPausedUntil);
+  } catch (error) {
+    onNotice(`暂停状态更新失败：${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 async function handleStartContinuousLearning(

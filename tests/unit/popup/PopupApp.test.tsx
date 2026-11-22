@@ -424,6 +424,27 @@ describe('PopupApp — 暂停控制（Issue #9 AC4）', () => {
     });
   });
 
+  it('暂停操作失败时显示提示并保留原按钮', async () => {
+    installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
+    getPopupData.mockResolvedValue({
+      site: {
+        hostname: 'www.bilibili.com',
+        enabled: true,
+        mode: 'full-adaptation',
+        firstQuestionPending: false,
+      },
+      onboardingCompleted: true,
+      globalPausedUntil: 0,
+    });
+    pauseToday.mockRejectedValue(new Error('storage 不可用'));
+
+    render(<PopupApp />);
+    fireEvent.click(await screen.findByRole('button', { name: '暂停今天' }));
+
+    expect(await screen.findByText('暂停状态更新失败：storage 不可用')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '暂停今天' })).toBeInTheDocument();
+  });
+
   it('暂停 10 分钟后显示倒计时，点击倒计时恢复全局临时暂停', async () => {
     installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
     getPopupData.mockResolvedValue({
