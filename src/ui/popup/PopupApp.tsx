@@ -227,6 +227,7 @@ export function PopupApp(): JSX.Element {
   const [state, setState] = useState<PopupDisplayState | null>(null);
   const [ctx, setCtx] = useState<PopupContext | null>(null);
   const [stats, setStats] = useState<PopupLearningStats | undefined>(undefined);
+  const [dailyNewWordLimit, setDailyNewWordLimit] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -257,6 +258,9 @@ export function PopupApp(): JSX.Element {
       setState(display);
       setCtx({ hostname, url: tab.url, tabId: tab.id ?? null });
       setStats(data.stats);
+      setDailyNewWordLimit(
+        typeof data.dailyNewWordLimit === 'number' ? data.dailyNewWordLimit : null,
+      );
       setError(null);
     } catch (e) {
       setError(`加载失败：${e instanceof Error ? e.message : String(e)}`);
@@ -313,6 +317,7 @@ export function PopupApp(): JSX.Element {
       state={state}
       ctx={ctx}
       stats={stats}
+      dailyNewWordLimit={dailyNewWordLimit}
       notice={notice}
       onReload={load}
       onPauseStateChange={updatePauseState}
@@ -325,6 +330,7 @@ interface PopupViewProps {
   state: PopupDisplayState;
   ctx: PopupContext;
   stats: PopupLearningStats | undefined;
+  dailyNewWordLimit: number | null;
   notice: string | null;
   onReload: () => Promise<void>;
   onPauseStateChange: (globalPausedUntil: number) => void;
@@ -335,6 +341,7 @@ function PopupView({
   state,
   ctx,
   stats,
+  dailyNewWordLimit,
   notice,
   onReload,
   onPauseStateChange,
@@ -417,6 +424,10 @@ function PopupView({
     state.globallyPaused === isPaused ? state : { ...state, globallyPaused: isPaused };
   const siteStatusTone = popupSiteStatusTone(displayState);
   const startUnavailableReason = startLearningUnavailableReason(displayState, isPaused);
+  const newWordsValue =
+    dailyNewWordLimit === null
+      ? (stats?.today.newWords ?? '—')
+      : `${stats?.today.newWords ?? '—'} / ${dailyNewWordLimit}`;
   const siteControl = displayState.canAddCustomSite ? (
     <Button
       size="small"
@@ -484,8 +495,8 @@ function PopupView({
             <span>今日复习词</span>
           </div>
           <div className="bingeup-metric">
-            <strong>{stats?.today.newWords ?? '—'}</strong>
-            <span>今日新词</span>
+            <strong>{newWordsValue}</strong>
+            <span>{dailyNewWordLimit === null ? '今日新词' : '今日新词 / 上限'}</span>
           </div>
           <div className="bingeup-metric">
             <strong>{stats?.today.continuousSessions ?? '—'}</strong>

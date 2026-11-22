@@ -195,6 +195,30 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
     expect(screen.getByText('今日新词')).toBeInTheDocument();
   });
 
+  it('今日新词显示每日上限', async () => {
+    installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
+    getPopupData.mockResolvedValue({
+      site: {
+        hostname: 'www.bilibili.com',
+        enabled: true,
+        mode: 'full-adaptation',
+        firstQuestionPending: false,
+      },
+      onboardingCompleted: true,
+      globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
+      stats: {
+        today: { completedQuestions: 3, reviewedWords: 2, newWords: 2 },
+        dueReviewCount: 0,
+      },
+    });
+
+    render(<PopupApp />);
+
+    expect(await screen.findByText('2 / 5')).toBeInTheDocument();
+    expect(screen.getByText('今日新词 / 上限')).toBeInTheDocument();
+  });
+
   it('引导未完成 + 默认站点已启用：显示正常状态且开始学习可用（Issue #21 AC3/AC6）', async () => {
     const stub = installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
     stub.tabs.sendMessage.mockResolvedValue({ ok: true });
