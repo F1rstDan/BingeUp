@@ -7,6 +7,7 @@ import { OverlayApp } from '@/ui/overlay/OverlayApp';
 import { OVERLAY_VIEWPORT_FALLBACK_MAX_HEIGHT } from '@/ui/overlay/layout';
 import { WORD_SUMMARY_CSS } from '@/ui/overlay/word-summary-styles';
 import { SPEECH_CONTROLS_CSS } from '@/ui/speech/speech-controls-styles';
+import { appendContentHost, contentSurfaceRoot } from '@/content/ui-surface';
 import type { LearningItem, OverlayAction, OverlayMode } from '@/types';
 import type { OverlayOpenOptions, OverlayPort } from '@/content/content-controller';
 
@@ -221,6 +222,7 @@ export class OverlayController implements OverlayPort {
   private mode: OverlayMode = 'video-region';
   private resizeObserver: ResizeObserver | null = null;
   private hostObserver: MutationObserver | null = null;
+  private previousActiveElement: HTMLElement | null = null;
   private rafId: number | null = null;
   private recoveryRequested = false;
 
@@ -269,6 +271,8 @@ export class OverlayController implements OverlayPort {
     render: () => ReactNode;
   }): void {
     if (this.host !== null) this.close();
+    this.previousActiveElement =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.target = options.target;
     this.mode = options.mode;
     this.recoveryRequested = false;
@@ -279,7 +283,7 @@ export class OverlayController implements OverlayPort {
     host.style.boxSizing = 'border-box';
     host.style.zIndex = '2147483646';
     host.style.pointerEvents = 'auto';
-    document.documentElement.appendChild(host);
+    appendContentHost(host);
     const shadow = host.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
     style.textContent = options.css;
@@ -293,7 +297,7 @@ export class OverlayController implements OverlayPort {
         this.actionHandler?.({ type: 'recover' });
       }
     });
-    this.hostObserver.observe(document.documentElement, { childList: true });
+    this.observeHostRoot();
     this.root = createRoot(mountPoint);
     this.root.render(options.render());
     this.updatePosition();
@@ -310,17 +314,27 @@ export class OverlayController implements OverlayPort {
     }
     if (this.host !== null && this.host.parentNode !== null)
       this.host.parentNode.removeChild(this.host);
+    if (
+      this.previousActiveElement !== null &&
+      this.previousActiveElement.isConnected &&
+      this.previousActiveElement !== this.host
+    ) {
+      this.previousActiveElement.focus({ preventScroll: true });
+    }
+    this.previousActiveElement = null;
     this.host = null;
     this.target = null;
   }
   private startTracking(): void {
-    if (typeof ResizeObserver === 'undefined') return;
-    this.resizeObserver = new ResizeObserver(() => this.scheduleUpdate());
-    this.resizeObserver.observe(document.body);
-    if (this.target instanceof HTMLElement) this.resizeObserver.observe(this.target);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.scheduleUpdate());
+      this.resizeObserver.observe(document.body);
+      if (this.target instanceof HTMLElement) this.resizeObserver.observe(this.target);
+    }
     window.addEventListener('scroll', this.scheduleUpdate, { passive: true, capture: true });
     window.addEventListener('resize', this.scheduleUpdate);
     document.addEventListener('visibilitychange', this.scheduleUpdate);
+    document.addEventListener('fullscreenchange', this.handleFullscreenChange);
   }
   private stopTracking(): void {
     this.resizeObserver?.disconnect();
@@ -334,7 +348,24 @@ export class OverlayController implements OverlayPort {
     } as EventListenerOptions);
     window.removeEventListener('resize', this.scheduleUpdate);
     document.removeEventListener('visibilitychange', this.scheduleUpdate);
+    document.removeEventListener('fullscreenchange', this.handleFullscreenChange);
   }
+  private observeHostRoot(): void {
+    if (this.host === null || this.hostObserver === null) return;
+    this.hostObserver.disconnect();
+    this.hostObserver.observe(this.host.parentNode ?? document.documentElement, {
+      childList: true,
+    });
+  }
+  private handleFullscreenChange = (): void => {
+    if (this.host === null) return;
+    const root = contentSurfaceRoot();
+    if (this.host.parentNode === root) return;
+    this.hostObserver?.disconnect();
+    root.appendChild(this.host);
+    this.observeHostRoot();
+    this.updatePosition();
+  };
   private scheduleUpdate = (): void => {
     if (document.visibilityState === 'hidden' || this.rafId !== null) return;
     this.rafId = requestAnimationFrame(() => {

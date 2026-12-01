@@ -197,6 +197,7 @@ describe('OverlayApp — 新词展示', () => {
     expect(screen.getByText('He abandoned his car.')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: /选项/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /词条详情/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
   });
 
   it('合并同词性主释义，在同一卡片翻阅例句和双语释义', () => {
@@ -709,6 +710,35 @@ describe('OverlayApp — 快捷键', () => {
       const onAction = renderOverlay({ kind: 'question', question: QUESTION });
       pressKey('Escape');
       expect(onAction).toHaveBeenCalledWith({ type: 'skip' });
+    });
+
+    it('快捷键阻止事件继续传给宿主页', () => {
+      renderOverlay({ kind: 'question', question: QUESTION });
+      const hostHandler = vi.fn();
+      document.addEventListener('keydown', hostHandler);
+
+      expect(fireEvent.keyDown(document, { key: '1', cancelable: true })).toBe(false);
+      expect(hostHandler).not.toHaveBeenCalled();
+
+      document.removeEventListener('keydown', hostHandler);
+    });
+
+    it('Tab 和 Shift+Tab 在题卡内循环焦点', () => {
+      renderOverlay({ kind: 'question', question: QUESTION });
+      const dialog = screen.getByRole('dialog');
+      const focusables = within(dialog)
+        .getAllByRole('button')
+        .filter((button) => !button.hasAttribute('disabled'));
+      const first = focusables[0]!;
+      const last = focusables[focusables.length - 1]!;
+
+      last.focus();
+      fireEvent.keyDown(last, { key: 'Tab', cancelable: true });
+      expect(first).toHaveFocus();
+
+      first.focus();
+      fireEvent.keyDown(first, { key: 'Tab', shiftKey: true, cancelable: true });
+      expect(last).toHaveFocus();
     });
 
     it('焦点在选项上按 Enter 交给按钮处理，不提交答案', () => {
