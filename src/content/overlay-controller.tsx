@@ -87,6 +87,11 @@ export const OVERLAY_SHELL_CSS = `
     color: var(--animal-text-color-secondary); font-weight: 600; white-space: nowrap;
   }
   .bingeup-previous-result__answer strong { font-weight: 800; }
+  .bingeup-previous-result__rating {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+    gap: 6px; margin-top: 2px; font-size: var(--animal-font-size-sm);
+  }
+  .bingeup-previous-result__error { color: var(--animal-error-color-active); font-weight: 700; }
   .bingeup-prompt {
     margin-bottom: var(--animal-spacing-md); font-size: 27px; font-weight: 800;
     letter-spacing: 0.01em; text-align: center;

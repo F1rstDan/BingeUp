@@ -81,6 +81,11 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
   const [selected, setSelected] = useState<number | null>(null);
   const [spelledAnswer, setSpelledAnswer] = useState('');
   const [answerChanges, setAnswerChanges] = useState(0);
+  const [previousCorrection, setPreviousCorrection] = useState<'too-easy' | 'too-hard' | null>(
+    null,
+  );
+  const [correctingPrevious, setCorrectingPrevious] = useState(false);
+  const [correctionError, setCorrectionError] = useState<string | null>(null);
   const [contextTranslationHint, setContextTranslationHint] = useState<{
     questionId: string | null;
     open: boolean;
@@ -165,6 +170,33 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
   useEffect(() => {
     if (item.kind !== 'spelling-question') overlayRef.current?.focus({ preventScroll: true });
   }, [item]);
+
+  useEffect(() => {
+    setPreviousCorrection(null);
+    setCorrectionError(null);
+  }, [previousResult?.reviewLogId]);
+
+  const correctPrevious = useCallback(
+    async (correction: 'too-easy' | 'too-hard'): Promise<void> => {
+      if (previousResult === undefined || !previousResult.isCorrect) return;
+      if (correctingPrevious || previousCorrection !== null) return;
+      setCorrectingPrevious(true);
+      setCorrectionError(null);
+      try {
+        await onAction({
+          type: 'correct-rating',
+          reviewLogId: previousResult.reviewLogId,
+          correction,
+        });
+        setPreviousCorrection(correction);
+      } catch {
+        setCorrectionError('评分纠正失败，请重试。');
+      } finally {
+        setCorrectingPrevious(false);
+      }
+    },
+    [correctingPrevious, onAction, previousCorrection, previousResult],
+  );
 
   // ─── 键盘快捷键（仅学习界面生效） ────────────────────────────
   useEffect(() => {
@@ -264,7 +296,15 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
         tabIndex={-1}
       >
         <Card className="bingeup-card">
-          {isContinuous && previousResult && <PreviousResultBanner result={previousResult} />}
+          {isContinuous && previousResult && (
+            <PreviousResultBanner
+              result={previousResult}
+              correction={previousCorrection}
+              correcting={correctingPrevious}
+              error={correctionError}
+              onCorrect={correctPrevious}
+            />
+          )}
           <div className="bingeup-new-word">
             {isContinuous && (
               <div className="bingeup-new-word-badge">
@@ -380,7 +420,15 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
       tabIndex={-1}
     >
       <Card className="bingeup-card">
-        {isContinuous && previousResult && <PreviousResultBanner result={previousResult} />}
+        {isContinuous && previousResult && (
+          <PreviousResultBanner
+            result={previousResult}
+            correction={previousCorrection}
+            correcting={correctingPrevious}
+            error={correctionError}
+            onCorrect={correctPrevious}
+          />
+        )}
         {isContinuous && (
           <div className="bingeup-continuous-badge">
             <Tag size="small">连续学习</Tag>
@@ -548,7 +596,19 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
   );
 }
 
-function PreviousResultBanner({ result }: { result: SubmissionResult }): JSX.Element {
+function PreviousResultBanner({
+  result,
+  correction,
+  correcting,
+  error,
+  onCorrect,
+}: {
+  result: SubmissionResult;
+  correction: 'too-easy' | 'too-hard' | null;
+  correcting: boolean;
+  error: string | null;
+  onCorrect: (correction: 'too-easy' | 'too-hard') => void;
+}): JSX.Element {
   const showComparison = !result.isCorrect;
   return (
     <div className="bingeup-previous-result" data-correct={result.isCorrect} role="status">
@@ -570,6 +630,30 @@ function PreviousResultBanner({ result }: { result: SubmissionResult }): JSX.Ele
             <span className="bingeup-previous-result__answer-label">正确答案</span>
             <strong>{result.correctAnswer}</strong>
           </span>
+        </span>
+      )}
+      {result.isCorrect && (
+        <span className="bingeup-previous-result__rating">
+          {correction !== null ? (
+            <span role="status">
+              {correction === 'too-easy' ? '已标记为太简单' : '已标记为太难了'}
+            </span>
+          ) : (
+            <>
+              <span>上一题评分：</span>
+              <Button size="small" disabled={correcting} onClick={() => onCorrect('too-easy')}>
+                太简单
+              </Button>
+              <Button size="small" disabled={correcting} onClick={() => onCorrect('too-hard')}>
+                太难了
+              </Button>
+            </>
+          )}
+          {error !== null && (
+            <span className="bingeup-previous-result__error" role="alert">
+              {error}
+            </span>
+          )}
         </span>
       )}
     </div>

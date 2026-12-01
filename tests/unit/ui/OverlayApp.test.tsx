@@ -908,6 +908,35 @@ describe('OverlayApp — 连续学习模式（Issue #8）', () => {
       expect(banner.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
       expect(container.querySelector('.bingeup-card')?.firstElementChild).toBe(banner);
     });
+
+    it('上一题答对时可以纠正评分，且不会锁住当前题', async () => {
+      const onAction = vi.fn().mockResolvedValue({});
+      render(
+        <OverlayApp
+          item={{ kind: 'question', question: QUESTION }}
+          onAction={onAction}
+          isContinuous
+          previousResult={PREVIOUS_RESULT}
+        />,
+      );
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: '太简单' }));
+      });
+
+      expect(onAction).toHaveBeenNthCalledWith(1, {
+        type: 'correct-rating',
+        reviewLogId: PREVIOUS_RESULT.reviewLogId,
+        correction: 'too-easy',
+      });
+      expect(screen.getByText('已标记为太简单')).toBeInTheDocument();
+
+      pressKey('1');
+      pressKey('Enter');
+      expect(onAction).toHaveBeenLastCalledWith(
+        expect.objectContaining({ type: 'submit-and-end' }),
+      );
+    });
   });
 
   describe('连续模式选择题按钮', () => {
