@@ -56,12 +56,19 @@ export class BuiltInWordBank implements WordBankPort {
     baseUrl: string,
     manifest: DictionaryContentManifest,
   ): Promise<void> {
+    const [words, decks, questions, sourceMetadata, license] = await Promise.all([
+      fetchText(`${baseUrl}/words.json`),
+      fetchText(`${baseUrl}/decks.json`),
+      fetchText(`${baseUrl}/questions.json`),
+      fetchText(`${baseUrl}/source-metadata.json`),
+      fetchText(`${baseUrl}/LICENSE.txt`),
+    ]);
     const fileTexts = {
-      words: await fetchText(`${baseUrl}/words.json`),
-      decks: await fetchText(`${baseUrl}/decks.json`),
-      questions: await fetchText(`${baseUrl}/questions.json`),
-      sourceMetadata: await fetchText(`${baseUrl}/source-metadata.json`),
-      license: await fetchText(`${baseUrl}/LICENSE.txt`),
+      words,
+      decks,
+      questions,
+      sourceMetadata,
+      license,
     };
     const fileHashes = Object.fromEntries(
       await Promise.all(
