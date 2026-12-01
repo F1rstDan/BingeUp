@@ -29,12 +29,13 @@ function performancePct(completed: number, accuracy: number): string {
   return completed === 0 ? '—' : pct(accuracy);
 }
 
-function formatDay(dayStart: number): string {
-  return new Date(dayStart).toLocaleDateString('zh-CN', {
+function formatDay(dayStart: number, isToday = false): string {
+  const date = new Date(dayStart).toLocaleDateString('zh-CN', {
     month: 'short',
     day: 'numeric',
     weekday: 'short',
   });
+  return isToday ? `${date} · 今天` : date;
 }
 
 export function StatsApp(): JSX.Element {
@@ -165,6 +166,16 @@ export function StatsApp(): JSX.Element {
       count: stats.cardStatus.selfReported,
     },
   ];
+  const trendCompleted = stats.last7Days.reduce(
+    (total, day) => total + day.naturalCompletedQuestions + day.continuousQuestions,
+    0,
+  );
+  const trendActiveDays = stats.last7Days.filter(
+    (day) =>
+      day.naturalCompletedQuestions > 0 ||
+      day.continuousQuestions > 0 ||
+      day.longTermReview.completed > 0,
+  ).length;
 
   const tabsItems = [
     {
@@ -232,9 +243,14 @@ export function StatsApp(): JSX.Element {
         <div className="bingeup-stats-panel">
           <IslandSection title="近 7 日趋势">
             <Card className="bingeup-stats-detail">
-              {stats.last7Days.map((day) => (
+              <p className="bingeup-stats-trend-summary">
+                完成 {trendCompleted} 道题，{trendActiveDays} 天有答题记录。
+              </p>
+              {stats.last7Days.map((day, index) => (
                 <div className="bingeup-stats-row" key={day.dayStart}>
-                  <span className="bingeup-stats-row-label">{formatDay(day.dayStart)}</span>
+                  <span className="bingeup-stats-row-label">
+                    {formatDay(day.dayStart, index === stats.last7Days.length - 1)}
+                  </span>
                   <span className="bingeup-stats-row-value">
                     自然 {day.naturalCompletedQuestions} · 跳过 {pct(day.naturalSkipRate)} · 暂停{' '}
                     {day.activePauseCount} · 连续 {day.continuousSessions}/{day.continuousQuestions}{' '}

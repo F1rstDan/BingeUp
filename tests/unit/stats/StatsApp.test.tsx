@@ -264,7 +264,9 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
     const panel = screen.getByRole('tabpanel', { name: '趋势' });
     const trend = within(panel).getByRole('region', { name: '近 7 日趋势' });
     expect(trend).toBeInTheDocument();
+    expect(within(trend).getByText('完成 1 道题，1 天有答题记录。')).toBeInTheDocument();
     expect(within(trend).getByText(/7月11日/)).toBeInTheDocument();
+    expect(within(trend).getByText(/今天/)).toBeInTheDocument();
     expect(
       within(panel).getByText(/自然 1 · 跳过 — · 暂停 0 · 连续 0\/0 · 长期 1\/100%/),
     ).toBeInTheDocument();

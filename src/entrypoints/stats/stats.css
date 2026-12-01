@@ -122,6 +122,13 @@ body {
   text-align: right;
 }
 
+.bingeup-stats-trend-summary {
+  margin: 0;
+  padding: 9px 0;
+  color: var(--island-text-color-secondary);
+  font-size: var(--island-font-size-sm);
+}
+
 /* ─── 学习卡阶段占比 ─────────────────────────────────────── */
 
 .bingeup-stats-stage-row {
