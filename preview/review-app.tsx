@@ -299,7 +299,7 @@ function DictionaryStage(): JSX.Element {
   return (
     <PreviewCard
       title="内置词库"
-      hint="使用真实词库包和 IndexedDB 学习卡搜索词条，查看学习状态并按已学习 / 待复习筛选"
+      hint="使用真实词库包和 IndexedDB 学习卡搜索词条，查看学习状态并按已学习 / 待复习 / 错词筛选"
     >
       <div className="preview-browser-frame">
         <ShadowFrame pageCss={dictionaryCss} canvasClassName="preview-canvas preview-canvas-page">
