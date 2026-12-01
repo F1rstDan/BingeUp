@@ -196,6 +196,14 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
             <Card type="dashed" className="bingeup-dictionary-empty">
               <p>没有找到匹配的单词</p>
               <span>试试英文单词、中文释义，或切换词库。</span>
+              <Button
+                onClick={() => {
+                  changeQuery('');
+                  changeDeck(ALL_DECKS);
+                }}
+              >
+                查看全部词条
+              </Button>
             </Card>
           ) : (
             <>

@@ -84,6 +84,10 @@ describe('DictionaryApp', () => {
     });
 
     expect(await screen.findByText('没有找到匹配的单词')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '查看全部词条' }));
+    expect(screen.getByLabelText('搜索词库')).toHaveValue('');
+    expect(screen.getByRole('heading', { name: 'abandon' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'able' })).toBeInTheDocument();
   });
 
   it('加载失败后可以重试', async () => {
