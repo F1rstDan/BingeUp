@@ -1232,7 +1232,7 @@ function SiteRow({
       )}
       <div className="bingeup-site-controls">
         <Switch
-          aria-label={`启用 ${hostname}`}
+          aria-label={`${settings.enabled ? '关闭' : '开启'} ${hostname}`}
           checked={settings.enabled}
           onChange={() => onEnabledChange()}
         />

@@ -761,7 +761,7 @@ describe('OptionsApp — Issue #10', () => {
     await renderOptionsAndOpenTab('网站管理');
     const host = await screen.findByText('bilibili.com');
     const row = host.closest('.bingeup-site-row') as HTMLElement;
-    fireEvent.click(within(row).getByRole('switch', { name: '启用 bilibili.com' }));
+    fireEvent.click(within(row).getByRole('switch', { name: '关闭 bilibili.com' }));
 
     await waitFor(() => {
       expect(mocks.setSiteEnabled).toHaveBeenCalledWith('bilibili.com', false);
