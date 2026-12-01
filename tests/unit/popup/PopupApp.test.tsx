@@ -308,6 +308,38 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
     expect(screen.getByText('开发工具')).toBeInTheDocument();
   });
 
+  it('缺少主机权限时可以直接授予权限并提示刷新', async () => {
+    const stub = installChromeStub({ url: 'https://example.com/', id: 1 }, false);
+    let granted = false;
+    stub.permissions.contains.mockImplementation(async () => granted);
+    stub.permissions.request.mockImplementation(async () => {
+      granted = true;
+      return true;
+    });
+    getPopupData.mockResolvedValue({
+      site: {
+        hostname: 'example.com',
+        enabled: true,
+        mode: 'basic-web',
+        firstQuestionPending: false,
+      },
+      onboardingCompleted: true,
+      globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
+    });
+
+    render(<PopupApp />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '授予权限' }));
+
+    await waitFor(() => {
+      expect(stub.permissions.request).toHaveBeenCalledWith({
+        origins: ['https://example.com/*'],
+      });
+      expect(screen.getByText('已授予访问权限，请刷新当前页面后开始学习。')).toBeInTheDocument();
+    });
+  });
+
   it('HTTP 页面即使 hostname 已启用也禁用开始学习并说明不支持', async () => {
     installChromeStub({ url: 'http://example.com/', id: 1 });
     getPopupData.mockResolvedValue({

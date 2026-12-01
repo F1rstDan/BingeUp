@@ -25,6 +25,7 @@ import type {
   StartLearningResponse,
 } from '@/messaging/messages';
 import { addWebsite } from '@/sites/site-access';
+import { exactHttpsOriginPattern } from '@/sites/site-origin';
 import { hasExactHttpsPermission } from '@/sites/site-permission';
 import { FeedbackLink } from '@/ui/FeedbackLink';
 import { IslandPage, IslandSection } from '@/ui/island';
@@ -416,6 +417,15 @@ function PopupView({
           hostname={state.hostname}
           statusLine="未启用 · 需要权限"
           badge={{ text: '需权限', color: 'app-yellow' }}
+          control={
+            <Button
+              size="small"
+              type="primary"
+              onClick={() => void handleGrantPermission(state.hostname, onReload, onNotice)}
+            >
+              授予权限
+            </Button>
+          }
         />
         <Card className="bingeup-state-card">
           <div className="bingeup-row">
@@ -423,10 +433,17 @@ function PopupView({
             <span className="bingeup-value">{state.hostname}</span>
           </div>
           <p className="bingeup-hint">
-            当前网站缺少主机权限，请在扩展管理页授予访问权限后刷新页面。
+            当前网站缺少主机权限。点击上方“授予权限”，授权后刷新当前页面。
           </p>
           <p className="bingeup-hint">需要权限 · 无学习遮罩 · 不控制视频</p>
         </Card>
+        {notice !== null && (
+          <Card className="bingeup-notice">
+            <p className="bingeup-notice-text" role="status">
+              {notice}
+            </p>
+          </Card>
+        )}
         <DisabledStartLearning reason="请先授予当前网站访问权限。" />
         <DevToolsSlot />
       </IslandPage>
@@ -615,6 +632,26 @@ async function handleAddCustomSite(
       : '已加入当前网站，请刷新页面以启用学习。',
   );
   await onReload();
+}
+
+async function handleGrantPermission(
+  hostname: string,
+  onReload: () => Promise<void>,
+  onNotice: (msg: string | null) => void,
+): Promise<void> {
+  try {
+    const granted = await chrome.permissions.request({
+      origins: [exactHttpsOriginPattern(hostname)],
+    });
+    if (!granted) {
+      onNotice('未授予访问权限，仍无法在当前页面学习。');
+      return;
+    }
+    await onReload();
+    onNotice('已授予访问权限，请刷新当前页面后开始学习。');
+  } catch (error) {
+    onNotice(`授予权限失败：${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 async function handleSiteEnabledChange(
