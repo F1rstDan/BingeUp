@@ -74,6 +74,18 @@ body {
   font-size: 13px;
 }
 
+.bingeup-dictionary-study-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--island-space-sm);
+  padding: var(--island-space-sm) var(--island-space-md);
+  border: 1px dashed var(--island-border-color-light);
+  border-radius: var(--island-radius-sm);
+  color: var(--island-text-color-secondary);
+}
+
 .bingeup-dictionary-results {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

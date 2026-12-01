@@ -237,6 +237,10 @@ function formatCountdown(until: number, now: number): string {
   return `${minutes}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+function openStudyPage(): void {
+  void chrome.tabs.create({ url: chrome.runtime.getURL('/study.html') });
+}
+
 export function PopupApp(): JSX.Element {
   const [state, setState] = useState<PopupDisplayState | null>(null);
   const [ctx, setCtx] = useState<PopupContext | null>(null);
@@ -398,6 +402,9 @@ function PopupView({
             当前为浏览器受保护页面（{ctx.url}），刷刷升级无法在此运行。
           </p>
         </Card>
+        <Button block onClick={openStudyPage}>
+          打开独立学习页
+        </Button>
         <DisabledStartLearning reason="当前页面不支持学习。" />
         <DevToolsSlot />
       </IslandPage>
@@ -444,6 +451,9 @@ function PopupView({
             </p>
           </Card>
         )}
+        <Button block onClick={openStudyPage}>
+          打开独立学习页
+        </Button>
         <DisabledStartLearning reason="请先授予当前网站访问权限。" />
         <DevToolsSlot />
       </IslandPage>
@@ -512,6 +522,9 @@ function PopupView({
         title="今日学习"
         actions={
           <>
+            <Button type="text" size="small" aria-label="打开独立学习页" onClick={openStudyPage}>
+              独立学习
+            </Button>
             {stats !== undefined && stats.dueReviewCount > 0 && (
               <Tag size="small" color="app-teal">
                 待复习 {stats.dueReviewCount}

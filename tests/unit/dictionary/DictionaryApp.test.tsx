@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DictionaryBrowserData } from '@/dictionary/browser-data';
 import { DictionaryApp } from '@/ui/dictionary/DictionaryApp';
 
@@ -62,6 +62,10 @@ const DATA: DictionaryBrowserData = {
 };
 
 describe('DictionaryApp', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('搜索词条并打开详细单词', async () => {
     const loadData = vi.fn().mockResolvedValue(DATA);
     render(<DictionaryApp loadData={loadData} />);
@@ -121,6 +125,21 @@ describe('DictionaryApp', () => {
 
     expect(screen.getByRole('heading', { name: 'abandon' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'able' })).not.toBeInTheDocument();
+  });
+
+  it('有待复习词时可以打开独立学习页', async () => {
+    const createTab = vi.fn();
+    vi.stubGlobal('chrome', {
+      tabs: { create: createTab },
+      runtime: { getURL: (path: string) => `chrome-extension://test${path}` },
+    });
+    render(<DictionaryApp loadData={async () => DATA} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '开始复习' }));
+
+    expect(createTab).toHaveBeenCalledWith({
+      url: 'chrome-extension://test/study.html',
+    });
   });
 
   it('加载失败后可以重试', async () => {

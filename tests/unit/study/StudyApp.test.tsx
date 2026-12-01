@@ -1,0 +1,103 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LearningItem, SessionLogRecord, SubmissionResult } from '@/types';
+import { StudyApp } from '@/ui/study/StudyApp';
+
+const mocks = vi.hoisted(() => ({
+  getGlobalPauseStatus: vi.fn(),
+  resumeGlobalPause: vi.fn(),
+  getNextLearningItem: vi.fn(),
+  acceptNewWord: vi.fn(),
+  selfReportKnown: vi.fn(),
+  submitLearningAnswer: vi.fn(),
+  submitLearningSpelling: vi.fn(),
+  correctLearningRating: vi.fn(),
+  saveLearningSession: vi.fn(),
+}));
+
+vi.mock('@/messaging/message-client', () => ({
+  messageClient: mocks,
+}));
+
+const ITEM: LearningItem = {
+  kind: 'question',
+  question: {
+    id: 'q-influence',
+    type: 'en-to-zh',
+    cardId: 'card-influence',
+    wordId: 'w-influence',
+    prompt: 'influence',
+    options: ['影响', '提高', '利益', '放弃'],
+    correctIndex: 0,
+    explanation: {
+      word: 'influence',
+      partOfSpeech: ['n.', 'v.'],
+      meanings: ['影响'],
+      exampleSentence: 'Bad weather can influence your mood.',
+      exampleTranslation: '坏天气会影响你的心情。',
+    },
+  },
+};
+
+const RESULT: SubmissionResult = {
+  isCorrect: true,
+  correctAnswer: '影响',
+  cardId: 'card-influence',
+  reviewLogId: 'review-influence',
+  explanation: ITEM.question.explanation,
+};
+
+describe('StudyApp — 独立学习页', () => {
+  beforeEach(() => {
+    Object.values(mocks).forEach((mock) => mock.mockReset());
+    mocks.getGlobalPauseStatus.mockResolvedValue({ globalPausedUntil: 0 });
+    mocks.resumeGlobalPause.mockResolvedValue({ globalPausedUntil: 0 });
+    mocks.getNextLearningItem.mockResolvedValue(ITEM);
+    mocks.submitLearningAnswer.mockResolvedValue(RESULT);
+    mocks.saveLearningSession.mockResolvedValue(undefined);
+  });
+
+  it('完成一题后保存手动连续学习会话并显示总结', async () => {
+    render(<StudyApp />);
+
+    await screen.findByText('influence');
+    fireEvent.click(screen.getByText('影响'));
+    fireEvent.click(screen.getByRole('button', { name: /提交并结束/ }));
+
+    await waitFor(() => expect(mocks.saveLearningSession).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('本轮学习完成')).toBeInTheDocument();
+    expect(screen.getByText('influence')).toBeInTheDocument();
+
+    const session = mocks.saveLearningSession.mock.calls[0]![0] as SessionLogRecord;
+    expect(session.mode).toBe('continuous');
+    expect(session.source).toBe('manual');
+    expect(session.outcome).toBe('submitted');
+    expect(session.questionsAnswered).toBe(1);
+    expect(session.continuousQuestionsAnswered).toBe(1);
+    expect(session.initialOutcome).toBe('submitted');
+    expect(mocks.submitLearningAnswer).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'manual', selectedIndex: 0 }),
+    );
+  });
+
+  it('全局暂停时允许恢复后开始', async () => {
+    mocks.getGlobalPauseStatus.mockResolvedValue({
+      globalPausedUntil: Date.now() + 60_000,
+    });
+    render(<StudyApp />);
+
+    expect(await screen.findByText('学习已暂停')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '恢复并开始' }));
+
+    await waitFor(() => expect(mocks.resumeGlobalPause).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('influence')).toBeInTheDocument();
+  });
+
+  it('没有可学内容时显示空状态', async () => {
+    mocks.getNextLearningItem.mockResolvedValue(null);
+    render(<StudyApp />);
+
+    expect(await screen.findByText('暂无可学内容')).toBeInTheDocument();
+    expect(mocks.saveLearningSession).not.toHaveBeenCalled();
+  });
+});

@@ -977,4 +977,26 @@ describe('PopupApp — 标题栏固定入口（工单 #39）', () => {
       url: 'chrome-extension://test-id/dictionary.html',
     });
   });
+
+  it('点击“独立学习”打开独立学习页', async () => {
+    const stub = installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
+    getPopupData.mockResolvedValue({
+      site: {
+        hostname: 'www.bilibili.com',
+        enabled: true,
+        mode: 'full-adaptation',
+        firstQuestionPending: false,
+      },
+      onboardingCompleted: true,
+      globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
+    });
+
+    render(<PopupApp />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '打开独立学习页' }));
+    expect(stub.tabs.create).toHaveBeenCalledWith({
+      url: 'chrome-extension://test-id/study.html',
+    });
+  });
 });

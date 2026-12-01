@@ -69,6 +69,10 @@ function decksFor(word: DictionaryBrowserWord): { id: string; name: string }[] {
   });
 }
 
+function openStudyPage(): void {
+  void chrome.tabs.create({ url: chrome.runtime.getURL('/study.html') });
+}
+
 function WordProgressTags({ progress }: { progress: DictionaryWordProgress }): JSX.Element {
   return (
     <div className="bingeup-dictionary-word-status" role="group" aria-label="学习状态">
@@ -289,6 +293,14 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
                 : '按常用程度排列'}
             </span>
           </div>
+          {data.progressAvailable && dueCount > 0 && (
+            <div className="bingeup-dictionary-study-row">
+              <span>有 {dueCount.toLocaleString('zh-CN')} 个待复习词，可以现在集中复习。</span>
+              <Button type="primary" size="small" onClick={openStudyPage}>
+                开始复习
+              </Button>
+            </div>
+          )}
           {!data.progressAvailable && (
             <p className="bingeup-dictionary-progress-warning" role="status">
               学习状态暂时无法读取，仍可浏览全部词条。

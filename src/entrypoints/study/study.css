@@ -1,0 +1,77 @@
+html,
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  color: var(--island-text-color);
+  background: var(--island-bg-color);
+  font-family: var(--island-font-family);
+  font-size: 14px;
+}
+
+.bingeup-study-shell {
+  position: relative;
+  min-height: 100vh;
+}
+
+.island-page.bingeup-study {
+  width: min(100% - 32px, 640px);
+  margin: 0 auto;
+  padding: 48px 0;
+}
+
+.bingeup-study-state,
+.bingeup-study-summary {
+  display: grid;
+  gap: var(--island-space-md);
+}
+
+.bingeup-study-state {
+  justify-items: center;
+  text-align: center;
+}
+
+.bingeup-study-heading {
+  margin: 0;
+}
+
+.bingeup-study-state p,
+.bingeup-study-summary > p {
+  margin: 0;
+  color: var(--island-text-color-secondary);
+  line-height: 1.7;
+}
+
+.bingeup-study-error {
+  margin: 0;
+  color: var(--island-error-color);
+  font-weight: 700;
+}
+
+.bingeup-study-last-result {
+  display: grid;
+  gap: var(--island-space-md);
+  padding-top: var(--island-space-md);
+  border-top: 1px dashed var(--island-border-color);
+}
+
+.bingeup-study-result-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--island-space-sm);
+  color: var(--island-text-color-secondary);
+}
+
+.bingeup-study-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--island-space-sm);
+}
+
+@media (max-width: 480px) {
+  .island-page.bingeup-study {
+    width: min(100% - 24px, 640px);
+    padding: 24px 0;
+  }
+}

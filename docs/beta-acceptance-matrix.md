@@ -47,6 +47,7 @@ npm run test:e2e     # 自动先构建 chrome-mv3，再运行 Playwright
 | `e2e/stats.spec.ts` | 统计页渲染、七日柱状图与题型表现且无页面错误 |
 | `e2e/dictionary.spec.ts` | 内置词库搜索、详情、学习状态标签与按状态筛选 |
 | `e2e/onboarding-layout.spec.ts` | 安装引导在 320px 宽度下无横向滚动 |
+| `e2e/study.spec.ts` | 独立学习页完成一题并显示本轮总结 |
 | `e2e/site-scenarios.spec.ts` | 站点场景占位（skip），逐项指向下方人工矩阵 |
 | `e2e/overlay-island-migration.spec.ts` | 视频遮罩（合成 B 站页、真实 MV3 产物）：Shadow DOM 原版计算样式、字体本地加载、16:9/9:16/标准窗布局、矮窗视口回退、滚轮滚动页面、Escape 退出、无宿主页样式泄漏 |
 | `e2e/island-notices.spec.ts` | 启用提示与播放恢复提示：原版计算样式、字体本地加载、启用/暂不/已启用交互与拒绝计数、提示不拦截播放器、6 秒消失 |
