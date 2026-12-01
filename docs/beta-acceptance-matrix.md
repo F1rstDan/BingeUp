@@ -45,6 +45,8 @@ npm run test:e2e     # 自动先构建 chrome-mv3，再运行 Playwright
 | `e2e/popup.spec.ts` | Popup 挂载并在无 activeTab 时渲染可理解降级状态（非空白/崩溃） |
 | `e2e/options.spec.ts` | 设置修改→保存→刷新持久化（经 background + IndexedDB 端到端）、反馈入口指向 GitHub Issues |
 | `e2e/stats.spec.ts` | 统计页渲染且无页面错误 |
+| `e2e/dictionary.spec.ts` | 内置词库搜索、详情、学习状态标签与按状态筛选 |
+| `e2e/onboarding-layout.spec.ts` | 安装引导在 320px 宽度下无横向滚动 |
 | `e2e/site-scenarios.spec.ts` | 站点场景占位（skip），逐项指向下方人工矩阵 |
 | `e2e/overlay-island-migration.spec.ts` | 视频遮罩（合成 B 站页、真实 MV3 产物）：Shadow DOM 原版计算样式、字体本地加载、16:9/9:16/标准窗布局、矮窗视口回退、滚轮滚动页面、Escape 退出、无宿主页样式泄漏 |
 | `e2e/island-notices.spec.ts` | 启用提示与播放恢复提示：原版计算样式、字体本地加载、启用/暂不/已启用交互与拒绝计数、提示不拦截播放器、6 秒消失 |
