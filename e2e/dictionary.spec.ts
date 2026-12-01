@@ -40,4 +40,26 @@ test.describe('内置词库', () => {
 
     await page.close();
   });
+
+  test('显示学习状态并可按状态筛选词条', async ({ context, extensionId }) => {
+    const control = await context.newPage();
+    await control.goto(pageUrl(extensionId, 'popup.html'));
+    await control.evaluate(() =>
+      chrome.runtime.sendMessage({ type: 'LEARNING_ACCEPT_NEW_WORD', wordId: 'w-abandon' }),
+    );
+
+    const page = await context.newPage();
+    await page.goto(pageUrl(extensionId, 'dictionary.html'));
+    await page.getByLabel('搜索词库').fill('abandon');
+
+    await expect(page.getByRole('heading', { name: 'abandon' })).toBeVisible();
+    await expect(page.getByText('短期学习')).toBeVisible();
+
+    await page.getByRole('combobox', { name: '筛选学习状态' }).click();
+    await page.getByRole('option', { name: /^已学习/ }).click();
+    await expect(page.getByText('找到 1 个词条')).toBeVisible();
+
+    await page.close();
+    await control.close();
+  });
 });

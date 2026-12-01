@@ -4,7 +4,7 @@ import {
   loadDictionaryBrowserData,
   type DictionaryBrowserWord,
 } from '@/dictionary/browser-data';
-import type { DeckRecord, WordRecord } from '@/types';
+import type { CardRecord, DeckRecord, WordRecord } from '@/types';
 
 function word(overrides: Partial<WordRecord> & { id: string; word: string }): WordRecord {
   return {
@@ -54,15 +54,51 @@ const DECK_DATA = new Map([
   ['deck-cet4', deck('deck-cet4', ['w-abandon'])],
 ]);
 
+const CARD: CardRecord = {
+  id: 'card-abandon',
+  wordId: 'w-abandon',
+  deckId: 'deck-cet4',
+  stage: 'long-term',
+  origin: 'accepted-new',
+  createdAt: 1,
+  updatedAt: 2,
+  nextReviewAt: 1,
+};
+
 describe('loadDictionaryBrowserData', () => {
   it('按词频排序，并补充词库成员关系', async () => {
-    const data = await loadDictionaryBrowserData({
-      listWords: async () => [ABANDON, ABLE],
-      getDeck: async (deckId) => DECK_DATA.get(deckId) ?? null,
-    });
+    const data = await loadDictionaryBrowserData(
+      {
+        listWords: async () => [ABANDON, ABLE],
+        getDeck: async (deckId) => DECK_DATA.get(deckId) ?? null,
+      },
+      async () => [CARD],
+    );
 
     expect(data.words.map((entry) => entry.word)).toEqual(['able', 'abandon']);
     expect(data.words[1]?.deckIds).toEqual(['deck-daily-high-frequency', 'deck-cet4']);
+    expect(data.progressByWordId['w-abandon']).toEqual({
+      stage: 'long-term',
+      nextReviewAt: 1,
+      due: true,
+    });
+    expect(data.progressAvailable).toBe(true);
+  });
+
+  it('学习卡读取失败时仍返回词条并标记进度不可用', async () => {
+    const data = await loadDictionaryBrowserData(
+      {
+        listWords: async () => [ABANDON, ABLE],
+        getDeck: async (deckId) => DECK_DATA.get(deckId) ?? null,
+      },
+      async () => {
+        throw new Error('数据库不可用');
+      },
+    );
+
+    expect(data.words).toHaveLength(2);
+    expect(data.progressByWordId).toEqual({});
+    expect(data.progressAvailable).toBe(false);
   });
 });
 
@@ -89,5 +125,14 @@ describe('filterDictionaryWords', () => {
 
   it('可以按词库过滤', () => {
     expect(filterDictionaryWords(entries, '', 'deck-cet4')).toEqual([entries[1]]);
+  });
+
+  it('可以按学习状态过滤', () => {
+    const progress = {
+      'w-abandon': { stage: 'long-term' as const, nextReviewAt: 1, due: true },
+    };
+    expect(filterDictionaryWords(entries, '', 'all', 'due', progress)).toEqual([entries[1]]);
+    expect(filterDictionaryWords(entries, '', 'all', 'learned', progress)).toEqual([entries[1]]);
+    expect(filterDictionaryWords(entries, '', 'all', 'unlearned', progress)).toEqual([entries[0]]);
   });
 });

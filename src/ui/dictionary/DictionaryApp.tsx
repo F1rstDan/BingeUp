@@ -16,12 +16,15 @@ import {
   loadDictionaryBrowserData,
   type DictionaryBrowserData,
   type DictionaryBrowserWord,
+  type DictionaryProgressFilter,
+  type DictionaryWordProgress,
 } from '@/dictionary/browser-data';
 import { BUILT_IN_DECKS } from '@/dictionary/built-in/decks';
 import { FeedbackLink } from '@/ui/FeedbackLink';
 import { HugeIcon } from '@/ui/icons/HugeIcon';
 import { IslandPage } from '@/ui/island';
 import { WordSummary } from '@/ui/overlay/WordSummary';
+import type { CardStage } from '@/types';
 
 const PAGE_SIZE = 24;
 const ALL_DECKS = 'all';
@@ -37,6 +40,27 @@ const DECK_OPTIONS = [
   ...BUILT_IN_DECKS.map((deck) => ({ key: deck.id, label: deck.name })),
 ];
 
+const PROGRESS_OPTIONS: { key: DictionaryProgressFilter; label: string }[] = [
+  { key: 'all', label: '全部学习状态' },
+  { key: 'learned', label: '已学习' },
+  { key: 'due', label: '待复习' },
+  { key: 'unlearned', label: '未学习' },
+];
+
+const STAGE_LABELS: Record<CardStage, string> = {
+  new: '新词',
+  'short-term': '短期学习',
+  'long-term': '长期复习',
+  'self-reported-known': '自报认识',
+};
+
+const STAGE_COLORS: Record<CardStage, TagColor> = {
+  new: 'default',
+  'short-term': 'app-teal',
+  'long-term': 'app-green',
+  'self-reported-known': 'app-yellow',
+};
+
 function decksFor(word: DictionaryBrowserWord): { id: string; name: string }[] {
   return word.deckIds.flatMap((deckId) => {
     const deck = BUILT_IN_DECKS.find((candidate) => candidate.id === deckId);
@@ -44,11 +68,28 @@ function decksFor(word: DictionaryBrowserWord): { id: string; name: string }[] {
   });
 }
 
+function WordProgressTags({ progress }: { progress: DictionaryWordProgress }): JSX.Element {
+  return (
+    <div className="bingeup-dictionary-word-status" role="group" aria-label="学习状态">
+      <Tag size="small" color={STAGE_COLORS[progress.stage]}>
+        {STAGE_LABELS[progress.stage]}
+      </Tag>
+      {progress.due && (
+        <Tag size="small" color="app-orange">
+          待复习
+        </Tag>
+      )}
+    </div>
+  );
+}
+
 function DictionaryWordCard({
   word,
+  progress,
   onOpen,
 }: {
   word: DictionaryBrowserWord;
+  progress?: DictionaryWordProgress;
   onOpen: () => void;
 }): JSX.Element {
   const additionalMeanings = word.additionalPrimarySenses?.map((sense) => sense.meaningZh) ?? [];
@@ -57,8 +98,11 @@ function DictionaryWordCard({
   return (
     <Card className="bingeup-dictionary-word">
       <div className="bingeup-dictionary-word-head">
-        <h2 lang="en">{word.word}</h2>
-        {word.phonetic && <span className="bingeup-dictionary-phonetic">{word.phonetic}</span>}
+        <div className="bingeup-dictionary-word-title">
+          <h2 lang="en">{word.word}</h2>
+          {word.phonetic && <span className="bingeup-dictionary-phonetic">{word.phonetic}</span>}
+        </div>
+        {progress && <WordProgressTags progress={progress} />}
       </div>
       <p className="bingeup-dictionary-meaning">{meanings}</p>
       <div className="bingeup-dictionary-word-foot">
@@ -94,6 +138,7 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
   const [deckId, setDeckId] = useState(ALL_DECKS);
+  const [progressFilter, setProgressFilter] = useState<DictionaryProgressFilter>('all');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<DictionaryBrowserWord | null>(null);
   const wordOwnerId = useId();
@@ -115,9 +160,31 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
   }, [attempt, loadData]);
 
   const filteredWords = useMemo(
-    () => (data === null ? [] : filterDictionaryWords(data.words, query, deckId)),
-    [data, deckId, query],
+    () =>
+      data === null
+        ? []
+        : filterDictionaryWords(data.words, query, deckId, progressFilter, data.progressByWordId),
+    [data, deckId, progressFilter, query],
   );
+  const deckWords = useMemo(
+    () =>
+      data === null
+        ? []
+        : data.words.filter((word) => deckId === ALL_DECKS || word.deckIds.includes(deckId)),
+    [data, deckId],
+  );
+  const learnedCount = deckWords.filter((word) => data?.progressByWordId[word.id]).length;
+  const dueCount = deckWords.filter((word) => data?.progressByWordId[word.id]?.due).length;
+  const progressOptions = PROGRESS_OPTIONS.map((option) => {
+    if (!data?.progressAvailable || option.key === 'all') return option;
+    const count =
+      option.key === 'learned'
+        ? learnedCount
+        : option.key === 'due'
+          ? dueCount
+          : Math.max(0, deckWords.length - learnedCount);
+    return { ...option, label: `${option.label} (${count.toLocaleString('zh-CN')})` };
+  });
   const pageCount = Math.max(1, Math.ceil(filteredWords.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const visibleWords = filteredWords.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -128,6 +195,10 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
   };
   const changeDeck = (value: string): void => {
     setDeckId(value);
+    setPage(1);
+  };
+  const changeProgress = (value: string): void => {
+    setProgressFilter(value as DictionaryProgressFilter);
     setPage(1);
   };
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
@@ -181,25 +252,46 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
                 onChange={changeDeck}
               />
             </div>
+            <div className="bingeup-dictionary-select">
+              <Select
+                aria-label="筛选学习状态"
+                value={progressFilter}
+                options={progressOptions}
+                disabled={!data.progressAvailable}
+                onChange={changeProgress}
+              />
+            </div>
           </Card>
 
           <div className="bingeup-dictionary-summary" aria-live="polite">
             <span>共 {data.words.length.toLocaleString('zh-CN')} 个词条</span>
+            {data.progressAvailable && (
+              <span>
+                已学习 {learnedCount.toLocaleString('zh-CN')} 个
+                {dueCount > 0 && ` · 待复习 ${dueCount.toLocaleString('zh-CN')} 个`}
+              </span>
+            )}
             <span>
-              {query.trim() !== '' || deckId !== ALL_DECKS
+              {query.trim() !== '' || deckId !== ALL_DECKS || progressFilter !== 'all'
                 ? `找到 ${filteredWords.length.toLocaleString('zh-CN')} 个词条`
                 : '按常用程度排列'}
             </span>
           </div>
+          {!data.progressAvailable && (
+            <p className="bingeup-dictionary-progress-warning" role="status">
+              学习状态暂时无法读取，仍可浏览全部词条。
+            </p>
+          )}
 
           {filteredWords.length === 0 ? (
             <Card type="dashed" className="bingeup-dictionary-empty">
               <p>没有找到匹配的单词</p>
-              <span>试试英文单词、中文释义，或切换词库。</span>
+              <span>试试英文单词、中文释义，或切换词库与学习状态。</span>
               <Button
                 onClick={() => {
                   changeQuery('');
                   changeDeck(ALL_DECKS);
+                  changeProgress('all');
                 }}
               >
                 查看全部词条
@@ -209,7 +301,12 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
             <>
               <div className="bingeup-dictionary-results">
                 {visibleWords.map((word) => (
-                  <DictionaryWordCard key={word.id} word={word} onOpen={() => setSelected(word)} />
+                  <DictionaryWordCard
+                    key={word.id}
+                    word={word}
+                    progress={data.progressByWordId[word.id]}
+                    onOpen={() => setSelected(word)}
+                  />
                 ))}
               </div>
               <Pagination
