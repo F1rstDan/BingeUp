@@ -38,6 +38,7 @@ test.describe('独立学习页', () => {
     await makeCardDue(control, 'w-abandon');
 
     const page = await context.newPage();
+    await page.setViewportSize({ width: 320, height: 800 });
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(pageUrl(extensionId, 'study.html'));
@@ -50,6 +51,12 @@ test.describe('独立学习页', () => {
 
     await expect(page.getByRole('heading', { name: '本轮学习完成' })).toBeVisible();
     await expect(page.getByText('完成 1 道题，答对 1 道。')).toBeVisible();
+    expect(
+      await page.evaluate(() => ({
+        client: document.documentElement.clientWidth,
+        scroll: document.documentElement.scrollWidth,
+      })),
+    ).toEqual({ client: 320, scroll: 320 });
     expect(errors).toEqual([]);
 
     await page.close();
