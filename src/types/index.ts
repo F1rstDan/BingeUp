@@ -640,6 +640,11 @@ export interface ReviewPerformance {
   accuracy: number;
 }
 
+/** 按题型拆分的全期复习表现。 */
+export interface QuestionTypePerformance extends ReviewPerformance {
+  questionType: QuestionType;
+}
+
 export interface DailyMetricPoint {
   dayStart: number;
   naturalCompletedQuestions: number;
@@ -699,6 +704,8 @@ export interface LearningStats {
   defaultSites: DefaultSiteMetric[];
   /** 周对比。 */
   weekComparison: WeekComparison;
+  /** 按题型拆分的全期表现。 */
+  questionTypePerformance: QuestionTypePerformance[];
 }
 
 /** 存档读取诊断中的记录数量。 */

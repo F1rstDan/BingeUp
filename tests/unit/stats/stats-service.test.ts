@@ -134,6 +134,26 @@ describe('StatsService — Issue #26 可信指标', () => {
     expect(stats.longTermReview.allTime).toEqual({ completed: 2, correct: 1, accuracy: 0.5 });
   });
 
+  it('按题型汇总全期完成题量与正确率', () => {
+    const stats = makeService().computeStats(
+      [],
+      [
+        makeLog({ id: 'en-1', questionType: 'en-to-zh', isCorrect: true }),
+        makeLog({ id: 'en-2', questionType: 'en-to-zh', isCorrect: false }),
+        makeLog({ id: 'zh-1', questionType: 'zh-to-en', isCorrect: true }),
+        makeLog({ id: 'context-1', questionType: 'context-choice', isCorrect: true }),
+      ],
+      [],
+    );
+
+    expect(stats.questionTypePerformance).toEqual([
+      { questionType: 'en-to-zh', completed: 2, correct: 1, accuracy: 0.5 },
+      { questionType: 'zh-to-en', completed: 1, correct: 1, accuracy: 1 },
+      { questionType: 'context-choice', completed: 1, correct: 1, accuracy: 1 },
+      { questionType: 'spelling', completed: 0, correct: 0, accuracy: 0 },
+    ]);
+  });
+
   it('五分钟内恢复的暂停不计，持续五分钟的暂停计一次', () => {
     const stats = makeService().computeStats(
       [],

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, Card, Progress, Tabs, Tag, Title, type TagColor } from 'animal-island-ui';
-import type { LearningStats } from '@/types';
+import type { LearningStats, QuestionType } from '@/types';
 import { StatsService } from '@/stats/stats-service';
 import { CardRepository } from '@/storage/repositories/card-repository';
 import { ReviewLogRepository } from '@/storage/repositories/review-log-repository';
@@ -36,6 +36,18 @@ function formatDay(dayStart: number, isToday = false): string {
     weekday: 'short',
   });
   return isToday ? `${date} · 今天` : date;
+}
+
+const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
+  'en-to-zh': '英选中',
+  'zh-to-en': '中选英',
+  'context-choice': '语境选择',
+  spelling: '拼写',
+};
+
+function formatChartDay(dayStart: number, isToday: boolean): string {
+  if (isToday) return '今';
+  return `${new Date(dayStart).getDate()}`;
 }
 
 export function StatsApp(): JSX.Element {
@@ -176,6 +188,10 @@ export function StatsApp(): JSX.Element {
       day.continuousQuestions > 0 ||
       day.longTermReview.completed > 0,
   ).length;
+  const trendMax = Math.max(
+    1,
+    ...stats.last7Days.map((day) => day.naturalCompletedQuestions + day.continuousQuestions),
+  );
 
   const tabsItems = [
     {
@@ -243,6 +259,27 @@ export function StatsApp(): JSX.Element {
         <div className="bingeup-stats-panel">
           <IslandSection title="近 7 日趋势">
             <Card className="bingeup-stats-detail">
+              <div className="bingeup-stats-chart" aria-hidden="true">
+                {stats.last7Days.map((day, index) => {
+                  const completed = day.naturalCompletedQuestions + day.continuousQuestions;
+                  const height = completed === 0 ? 0 : Math.max(8, (completed / trendMax) * 100);
+                  return (
+                    <div className="bingeup-stats-chart-col" key={day.dayStart}>
+                      <span className="bingeup-stats-chart-value">{completed}</span>
+                      <span className="bingeup-stats-chart-track">
+                        <span
+                          className="bingeup-stats-chart-bar"
+                          data-today={index === stats.last7Days.length - 1}
+                          style={{ height: `${height}%` }}
+                        />
+                      </span>
+                      <span className="bingeup-stats-chart-day">
+                        {formatChartDay(day.dayStart, index === stats.last7Days.length - 1)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
               <p className="bingeup-stats-trend-summary">
                 完成 {trendCompleted} 道题，{trendActiveDays} 天有答题记录。
               </p>
@@ -317,6 +354,29 @@ export function StatsApp(): JSX.Element {
                   aria-label="全期长期复习正确率"
                 />
               </div>
+            </Card>
+          </IslandSection>
+
+          <IslandSection title="题型表现">
+            <Card className="bingeup-stats-detail">
+              {stats.questionTypePerformance.map((row) => (
+                <div className="bingeup-stats-type-row" key={row.questionType}>
+                  <span className="bingeup-stats-type-label">
+                    {QUESTION_TYPE_LABELS[row.questionType]}
+                  </span>
+                  <Progress
+                    className="bingeup-stats-type-bar"
+                    size="small"
+                    percent={row.completed === 0 ? 0 : row.accuracy * 100}
+                    infoFormat={() =>
+                      row.completed === 0
+                        ? '暂无样本'
+                        : `${row.correct}/${row.completed} · ${pct(row.accuracy)}`
+                    }
+                    aria-label={`${QUESTION_TYPE_LABELS[row.questionType]}正确率`}
+                  />
+                </div>
+              ))}
             </Card>
           </IslandSection>
         </div>

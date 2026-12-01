@@ -283,6 +283,14 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
     expect(within(allTime).getByText('正确率')).toBeInTheDocument();
     expect(within(allTime).getByText('67%')).toBeInTheDocument();
     expect(within(allTime).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '67');
+
+    const typePerformance = within(panel).getByRole('region', { name: '题型表现' });
+    expect(within(typePerformance).getByText('英选中')).toBeInTheDocument();
+    expect(within(typePerformance).getByText('2/3 · 67%')).toBeInTheDocument();
+    expect(within(typePerformance).getByText('拼写')).toBeInTheDocument();
+    expect(
+      within(typePerformance).getByRole('progressbar', { name: '拼写正确率' }),
+    ).toHaveAttribute('aria-valuetext', '暂无样本');
   });
 
   it('周对比没有完成题目时正确率显示为无样本', async () => {

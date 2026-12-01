@@ -8,6 +8,7 @@ import type {
   TodayStats,
   WeekComparison,
   ReviewPerformance,
+  QuestionType,
 } from '@/types';
 import type { PopupLearningStats } from '@/messaging/messages';
 
@@ -30,6 +31,12 @@ export interface StatsServiceDeps {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const PAUSE_GRACE_MS = 5 * 60 * 1000;
+const QUESTION_TYPE_ORDER: readonly QuestionType[] = [
+  'en-to-zh',
+  'zh-to-en',
+  'context-choice',
+  'spelling',
+];
 
 /**
  * 计算本地自然日的起始时间戳（00:00:00.000）。
@@ -118,6 +125,10 @@ export class StatsService {
         this.computeSiteMetric(hostname, behaviorEvents, siteStates[hostname] ?? false, now),
       ),
       weekComparison: this.computeWeekComparison(logs, thisWeekStart, lastWeekStart, now),
+      questionTypePerformance: QUESTION_TYPE_ORDER.map((questionType) => ({
+        questionType,
+        ...this.computeReviewPerformance(logs.filter((log) => log.questionType === questionType)),
+      })),
     };
   }
 

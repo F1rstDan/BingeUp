@@ -129,6 +129,56 @@ body {
   font-size: var(--island-font-size-sm);
 }
 
+.bingeup-stats-chart {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--island-space-sm);
+  align-items: end;
+  padding: 16px 0 10px;
+  border-bottom: 1px dashed var(--island-border-color-light);
+}
+
+.bingeup-stats-chart-col {
+  display: grid;
+  grid-template-rows: 18px 108px 16px;
+  align-items: end;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.bingeup-stats-chart-value {
+  color: var(--island-text-color);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.bingeup-stats-chart-track {
+  display: flex;
+  align-items: flex-end;
+  width: min(32px, 100%);
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--island-radius-sm);
+  background: var(--island-bg-color-secondary);
+}
+
+.bingeup-stats-chart-bar {
+  width: 100%;
+  border-radius: var(--island-radius-sm) var(--island-radius-sm) 0 0;
+  background: var(--island-primary-color);
+}
+
+.bingeup-stats-chart-bar[data-today='true'] {
+  background: var(--island-warning-color);
+}
+
+.bingeup-stats-chart-day {
+  color: var(--island-text-color-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
 /* ─── 学习卡阶段占比 ─────────────────────────────────────── */
 
 .bingeup-stats-stage-row {
@@ -156,6 +206,29 @@ body {
   flex: 1;
   min-width: 120px;
   max-width: 360px;
+}
+
+.bingeup-stats-type-row {
+  display: flex;
+  align-items: center;
+  gap: var(--island-space-sm);
+  padding: 9px 0;
+  border-bottom: 1px dashed var(--island-border-color-light);
+}
+
+.bingeup-stats-type-row:last-child {
+  border-bottom: 0;
+}
+
+.bingeup-stats-type-label {
+  flex: 0 0 4.5em;
+  color: var(--island-text-color-secondary);
+  font-weight: 600;
+}
+
+.bingeup-stats-type-bar {
+  flex: 1;
+  min-width: 120px;
 }
 
 /* ─── 周对比 ─────────────────────────────────────────────── */
