@@ -284,6 +284,18 @@ export function OptionsApp(): JSX.Element {
     [load, showNotice],
   );
 
+  const requestImport = useCallback(
+    (fileName: string, payload: unknown) => {
+      setConfirm({
+        title: '恢复本地数据',
+        message: `将使用“${fileName}”完整替换当前本地数据。此操作无法撤销，建议先导出当前数据。是否继续？`,
+        okLabel: '恢复数据',
+        onConfirm: () => void handleImportData(payload, load, setImportFeedback, setImporting),
+      });
+    },
+    [load],
+  );
+
   const confirmModal = (
     <Modal
       open={confirm !== null}
@@ -680,7 +692,7 @@ export function OptionsApp(): JSX.Element {
             type="file"
             accept="application/json"
             className="bingeup-file-input"
-            onChange={(e) => void handleImport(e, load, setImportFeedback, setImporting)}
+            onChange={(e) => void handleImport(e, requestImport, setImportFeedback)}
           />
         </div>
         <p className="bingeup-hint">
@@ -1376,17 +1388,39 @@ async function handleExport(
 
 async function handleImport(
   e: React.ChangeEvent<HTMLInputElement>,
+  onConfirm: (fileName: string, payload: unknown) => void,
+  onFeedback: (feedback: ImportFeedback | null) => void,
+): Promise<void> {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const payload = JSON.parse(text);
+    onFeedback(null);
+    onConfirm(file.name, payload);
+  } catch (err) {
+    onFeedback({
+      tone: 'error',
+      text:
+        err instanceof SyntaxError
+          ? '导入失败：文件不是有效的 JSON'
+          : `导入失败：${err instanceof Error ? err.message : String(err)}`,
+    });
+  } finally {
+    // 重置 input 以允许重复导入同一文件
+    e.target.value = '';
+  }
+}
+
+async function handleImportData(
+  payload: unknown,
   onReload: () => Promise<boolean>,
   onFeedback: (feedback: ImportFeedback | null) => void,
   onImportingChange: (importing: boolean) => void,
 ): Promise<void> {
-  const file = e.target.files?.[0];
-  if (!file) return;
   onImportingChange(true);
-  onFeedback({ tone: 'info', text: `正在导入 ${file.name}…` });
+  onFeedback({ tone: 'info', text: '正在恢复本地数据…' });
   try {
-    const text = await file.text();
-    const payload = JSON.parse(text);
     const result: ImportResult = await messageClient.importData(payload);
     if (result.ok) {
       if (!(await onReload())) {
@@ -1414,8 +1448,6 @@ async function handleImport(
     });
   } finally {
     onImportingChange(false);
-    // 重置 input 以允许重复导入同一文件
-    e.target.value = '';
   }
 }
 

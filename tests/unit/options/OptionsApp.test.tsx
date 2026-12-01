@@ -1220,6 +1220,10 @@ describe('OptionsApp — Issue #10', () => {
     });
     fireEvent.change(fileInput, { target: { files: [file] } });
 
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('backup.json');
+    fireEvent.click(within(dialog).getByRole('button', { name: '恢复数据' }));
+
     await waitFor(() => {
       expect(mocks.importData).toHaveBeenCalledTimes(1);
     });
@@ -1246,6 +1250,9 @@ describe('OptionsApp — Issue #10', () => {
     });
     fireEvent.change(fileInput, { target: { files: [file] } });
 
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '恢复数据' }));
+
     await waitFor(() => {
       expect(mocks.importData).toHaveBeenCalledTimes(1);
     });
@@ -1255,6 +1262,22 @@ describe('OptionsApp — Issue #10', () => {
       expect(feedback.querySelector('[class*="animal-tag"]')).not.toBeNull();
       expect(screen.getByRole('button', { name: '导入数据' }).nextElementSibling).toBe(feedback);
     });
+  });
+
+  it('取消恢复时不会覆盖当前数据', async () => {
+    await renderOptionsAndOpenTab('数据管理');
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File([JSON.stringify({ version: 1 })], 'backup.json', {
+      type: 'application/json',
+    });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.importData).not.toHaveBeenCalled();
   });
 
   it('导入非 JSON 文件时显示就地错误提示', async () => {
