@@ -152,7 +152,7 @@ function buildSeedPayload(): Record<string, unknown[]> {
     card('card-w8', 'w8', 'long-term', at(22, 9), now - 3 * 3600_000),
     card('card-w9', 'w9', 'long-term', at(25, 9), now + 3 * MS_PER_DAY),
     card('card-w10', 'w10', 'long-term', at(30, 9), now + 5 * MS_PER_DAY),
-    // 自报已知 2 张
+    // 自报认识 2 张
     card('card-w11', 'w11', 'self-reported-known', at(3, 9)),
     card('card-w12', 'w12', 'self-reported-known', at(4, 9)),
   ];

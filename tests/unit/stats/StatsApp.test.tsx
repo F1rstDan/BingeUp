@@ -192,7 +192,7 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
     const cardStatus = screen.getByRole('region', { name: '当前学习卡状态' });
     expect(within(cardStatus).getByText('短期学习')).toBeInTheDocument();
     expect(within(cardStatus).getByText('长期复习')).toBeInTheDocument();
-    expect(within(cardStatus).getByText('自报已知')).toBeInTheDocument();
+    expect(within(cardStatus).getByText('自报认识')).toBeInTheDocument();
   });
 
   it('没有学习卡时显示空状态，且概览为零值', async () => {
@@ -224,7 +224,7 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
     expect(within(cardStatus).getByText('短期学习')).toBeInTheDocument();
     expect(within(cardStatus).getByText('2')).toBeInTheDocument();
     expect(within(cardStatus).getByText('长期复习')).toBeInTheDocument();
-    expect(within(cardStatus).getByText('自报已知')).toBeInTheDocument();
+    expect(within(cardStatus).getByText('自报认识')).toBeInTheDocument();
 
     const bars = within(cardStatus).getAllByRole('progressbar');
     expect(bars.map((bar) => bar.getAttribute('aria-valuenow'))).toEqual(['50', '25', '25']);

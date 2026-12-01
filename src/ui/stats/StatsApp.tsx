@@ -160,7 +160,7 @@ export function StatsApp(): JSX.Element {
     { key: 'long-term', label: '长期复习', color: 'app-green', count: stats.cardStatus.longTerm },
     {
       key: 'self-reported',
-      label: '自报已知',
+      label: '自报认识',
       color: 'app-yellow',
       count: stats.cardStatus.selfReported,
     },
