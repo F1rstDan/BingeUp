@@ -45,7 +45,7 @@ test.describe('独立学习页', () => {
     await expect(page.getByText('abandon', { exact: true }).first()).toBeVisible({
       timeout: 20_000,
     });
-    await page.locator('button.bingeup-option').first().click();
+    await page.locator('button.bingeup-option').filter({ hasText: '放弃' }).click();
     await page.getByRole('button', { name: /提交并结束/ }).click();
 
     await expect(page.getByRole('heading', { name: '本轮学习完成' })).toBeVisible();
