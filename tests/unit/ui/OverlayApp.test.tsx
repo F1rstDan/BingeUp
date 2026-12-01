@@ -151,6 +151,16 @@ function pressKey(key: string, init: KeyboardEventInit = {}) {
   fireEvent.keyDown(document, { key, ...init });
 }
 
+describe('OverlayApp — 初始焦点', () => {
+  it.each([
+    ['新词展示', { kind: 'new-word-presentation', presentation: NEW_WORD_PRESENTATION }],
+    ['选择题', { kind: 'question', question: QUESTION }],
+  ] as const)('%s挂载时焦点进入题卡', (_label, item) => {
+    renderOverlay(item);
+    expect(screen.getByRole('dialog')).toHaveFocus();
+  });
+});
+
 const FEEDBACK_NOTICE_ATTRIBUTE = 'data-test-learning-feedback-notice';
 
 /** 模拟右下角的真实反馈形态：独立 Shadow DOM、非模态 status，不抢焦点。 */
@@ -698,6 +708,29 @@ describe('OverlayApp — 快捷键', () => {
     it('按 Escape 跳过', () => {
       const onAction = renderOverlay({ kind: 'question', question: QUESTION });
       pressKey('Escape');
+      expect(onAction).toHaveBeenCalledWith({ type: 'skip' });
+    });
+
+    it('焦点在选项上按 Enter 交给按钮处理，不提交答案', () => {
+      const onAction = renderOverlay({ kind: 'question', question: QUESTION });
+      pressKey('1');
+      const option = screen.getByRole('button', { name: '释放' });
+      option.focus();
+
+      expect(fireEvent.keyDown(option, { key: 'Enter', cancelable: true })).toBe(true);
+      expect(onAction).not.toHaveBeenCalled();
+    });
+
+    it('焦点在跳过按钮上按 Enter 不提交已选答案', () => {
+      const onAction = renderOverlay({ kind: 'question', question: QUESTION });
+      pressKey('1');
+      const skip = screen.getByRole('button', { name: /^跳过/ });
+      skip.focus();
+
+      fireEvent.keyDown(skip, { key: 'Enter', cancelable: true });
+      expect(onAction).not.toHaveBeenCalled();
+
+      fireEvent.click(skip);
       expect(onAction).toHaveBeenCalledWith({ type: 'skip' });
     });
   });

@@ -18,6 +18,16 @@ function KeyHint({ children }: { children: string }) {
   return <span className="bingeup-key-hint">{children}</span>;
 }
 
+function isKeyboardControl(event: KeyboardEvent): boolean {
+  const origin = event.composedPath()[0] ?? event.target;
+  return (
+    origin instanceof Element &&
+    origin.closest(
+      'button, input, textarea, select, a[href], summary, [contenteditable="true"], [role="button"], [role="link"]',
+    ) !== null
+  );
+}
+
 interface OverlayAppProps {
   item: LearningItem;
   onAction: (action: OverlayAction) => unknown | Promise<unknown>;
@@ -60,6 +70,7 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
   const actionLockedRef = useRef(false);
   const startTimeRef = useRef<number>(Date.now());
   const spellingInputRef = useRef<HTMLDivElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
   const ownerId = useId();
 
   /** 终态动作：禁用所有交互并发出回调。 */
@@ -132,6 +143,10 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
     }
   }, [item, done]);
 
+  useEffect(() => {
+    if (item.kind !== 'spelling-question') overlayRef.current?.focus({ preventScroll: true });
+  }, [item]);
+
   // ─── 键盘快捷键（仅学习界面生效） ────────────────────────────
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -160,13 +175,14 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
         return;
       }
 
-      if (key === 'Enter') {
-        e.preventDefault();
-        doSubmit(e.shiftKey);
-        return;
-      }
       if (key === 'Escape') {
         fireFinal({ type: 'skip' });
+        return;
+      }
+      if (key === 'Enter') {
+        if (isKeyboardControl(e)) return;
+        e.preventDefault();
+        doSubmit(e.shiftKey);
         return;
       }
       if (item.kind === 'spelling-question') return;
@@ -188,7 +204,13 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
   if (item.kind === 'new-word-presentation') {
     const { word } = item.presentation;
     return (
-      <div className="bingeup-overlay" role="dialog" aria-label="单词学习">
+      <div
+        ref={overlayRef}
+        className="bingeup-overlay"
+        role="dialog"
+        aria-label="单词学习"
+        tabIndex={-1}
+      >
         <Card className="bingeup-card">
           {isContinuous && previousResult && <PreviousResultBanner result={previousResult} />}
           <div className="bingeup-new-word">
@@ -286,9 +308,11 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
 
   return (
     <div
+      ref={overlayRef}
       className="bingeup-overlay"
       role="dialog"
       aria-label={item.kind === 'spelling-question' ? '单词拼写' : '单词学习'}
+      tabIndex={-1}
     >
       <Card className="bingeup-card">
         {isContinuous && previousResult && <PreviousResultBanner result={previousResult} />}

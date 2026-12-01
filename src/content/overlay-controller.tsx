@@ -32,6 +32,7 @@ export const OVERLAY_SHELL_CSS = `
     font-family: var(--animal-font-family); font-size: var(--animal-font-size-base);
     line-height: var(--animal-line-height-base);
   }
+  .bingeup-overlay:focus { outline: none; }
   .bingeup-overlay .bingeup-card {
     width: min(470px, 100%); min-width: 0; max-height: 100%; overflow-y: auto; overflow-x: hidden;
     scrollbar-width: none;
