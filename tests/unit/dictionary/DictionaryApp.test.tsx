@@ -53,6 +53,9 @@ const DATA: DictionaryBrowserData = {
       stage: 'long-term',
       nextReviewAt: 1,
       due: true,
+      wrongCount: 2,
+      lastWrongAt: 1,
+      lastWrongAnswer: '阅读理解',
     },
   },
   progressAvailable: true,
@@ -68,7 +71,8 @@ describe('DictionaryApp', () => {
     expect(screen.getByRole('heading', { name: 'able' })).toBeInTheDocument();
     expect(screen.getByText('长期复习')).toBeInTheDocument();
     expect(screen.getByText('待复习')).toBeInTheDocument();
-    expect(screen.getByText('已学习 1 个 · 待复习 1 个')).toBeInTheDocument();
+    expect(screen.getByText('错 2 次')).toBeInTheDocument();
+    expect(screen.getByText('已学习 1 个 · 待复习 1 个 · 错词 1 个')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('搜索词库'), { target: { value: '放弃' } });
 
@@ -111,6 +115,12 @@ describe('DictionaryApp', () => {
     expect(screen.getByRole('heading', { name: 'abandon' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'able' })).not.toBeInTheDocument();
     expect(screen.getByText('找到 1 个词条')).toBeInTheDocument();
+
+    fireEvent.click(statusFilter);
+    fireEvent.click(await screen.findByRole('option', { name: '错词 (1)' }));
+
+    expect(screen.getByRole('heading', { name: 'abandon' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'able' })).not.toBeInTheDocument();
   });
 
   it('加载失败后可以重试', async () => {

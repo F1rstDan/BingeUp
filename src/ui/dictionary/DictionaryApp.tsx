@@ -44,6 +44,7 @@ const PROGRESS_OPTIONS: { key: DictionaryProgressFilter; label: string }[] = [
   { key: 'all', label: '全部学习状态' },
   { key: 'learned', label: '已学习' },
   { key: 'due', label: '待复习' },
+  { key: 'wrong', label: '错词' },
   { key: 'unlearned', label: '未学习' },
 ];
 
@@ -77,6 +78,11 @@ function WordProgressTags({ progress }: { progress: DictionaryWordProgress }): J
       {progress.due && (
         <Tag size="small" color="app-orange">
           待复习
+        </Tag>
+      )}
+      {progress.wrongCount > 0 && (
+        <Tag size="small" color="app-red">
+          错 {progress.wrongCount} 次
         </Tag>
       )}
     </div>
@@ -175,6 +181,9 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
   );
   const learnedCount = deckWords.filter((word) => data?.progressByWordId[word.id]).length;
   const dueCount = deckWords.filter((word) => data?.progressByWordId[word.id]?.due).length;
+  const wrongCount = deckWords.filter(
+    (word) => (data?.progressByWordId[word.id]?.wrongCount ?? 0) > 0,
+  ).length;
   const progressOptions = PROGRESS_OPTIONS.map((option) => {
     if (!data?.progressAvailable || option.key === 'all') return option;
     const count =
@@ -182,7 +191,9 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
         ? learnedCount
         : option.key === 'due'
           ? dueCount
-          : Math.max(0, deckWords.length - learnedCount);
+          : option.key === 'wrong'
+            ? wrongCount
+            : Math.max(0, deckWords.length - learnedCount);
     return { ...option, label: `${option.label} (${count.toLocaleString('zh-CN')})` };
   });
   const pageCount = Math.max(1, Math.ceil(filteredWords.length / PAGE_SIZE));
@@ -269,6 +280,7 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
               <span>
                 已学习 {learnedCount.toLocaleString('zh-CN')} 个
                 {dueCount > 0 && ` · 待复习 ${dueCount.toLocaleString('zh-CN')} 个`}
+                {wrongCount > 0 && ` · 错词 ${wrongCount.toLocaleString('zh-CN')} 个`}
               </span>
             )}
             <span>

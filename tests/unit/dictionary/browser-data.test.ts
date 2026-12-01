@@ -4,7 +4,7 @@ import {
   loadDictionaryBrowserData,
   type DictionaryBrowserWord,
 } from '@/dictionary/browser-data';
-import type { CardRecord, DeckRecord, WordRecord } from '@/types';
+import type { CardRecord, DeckRecord, ReviewLogRecord, WordRecord } from '@/types';
 
 function word(overrides: Partial<WordRecord> & { id: string; word: string }): WordRecord {
   return {
@@ -65,6 +65,21 @@ const CARD: CardRecord = {
   nextReviewAt: 1,
 };
 
+const WRONG_LOG: ReviewLogRecord = {
+  id: 'log-abandon',
+  cardId: 'card-abandon',
+  wordId: 'w-abandon',
+  questionType: 'en-to-zh',
+  selectedAnswer: '放任',
+  correctAnswer: '放弃',
+  isCorrect: false,
+  responseTimeMs: 3000,
+  reviewedAt: 5,
+  stageAtSubmission: 'short-term',
+  source: 'natural',
+  rating: 'again',
+};
+
 describe('loadDictionaryBrowserData', () => {
   it('按词频排序，并补充词库成员关系', async () => {
     const data = await loadDictionaryBrowserData(
@@ -72,7 +87,7 @@ describe('loadDictionaryBrowserData', () => {
         listWords: async () => [ABANDON, ABLE],
         getDeck: async (deckId) => DECK_DATA.get(deckId) ?? null,
       },
-      async () => [CARD],
+      async () => ({ cards: [CARD], logs: [WRONG_LOG] }),
     );
 
     expect(data.words.map((entry) => entry.word)).toEqual(['able', 'abandon']);
@@ -81,6 +96,9 @@ describe('loadDictionaryBrowserData', () => {
       stage: 'long-term',
       nextReviewAt: 1,
       due: true,
+      wrongCount: 1,
+      lastWrongAt: 5,
+      lastWrongAnswer: '放任',
     });
     expect(data.progressAvailable).toBe(true);
   });
@@ -129,10 +147,16 @@ describe('filterDictionaryWords', () => {
 
   it('可以按学习状态过滤', () => {
     const progress = {
-      'w-abandon': { stage: 'long-term' as const, nextReviewAt: 1, due: true },
+      'w-abandon': {
+        stage: 'long-term' as const,
+        nextReviewAt: 1,
+        due: true,
+        wrongCount: 2,
+      },
     };
     expect(filterDictionaryWords(entries, '', 'all', 'due', progress)).toEqual([entries[1]]);
     expect(filterDictionaryWords(entries, '', 'all', 'learned', progress)).toEqual([entries[1]]);
+    expect(filterDictionaryWords(entries, '', 'all', 'wrong', progress)).toEqual([entries[1]]);
     expect(filterDictionaryWords(entries, '', 'all', 'unlearned', progress)).toEqual([entries[0]]);
   });
 });
