@@ -17,4 +17,26 @@ test.describe('统计页', () => {
 
     await page.close();
   });
+
+  test('趋势页显示七日柱状图和题型表现', async ({ context, extensionId }) => {
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+
+    await page.goto(pageUrl(extensionId, 'stats.html'));
+    await page.getByRole('tab', { name: '趋势' }).click();
+
+    const trend = page.getByRole('region', { name: '近 7 日趋势' });
+    await expect(trend).toBeVisible();
+    await expect(trend.locator('.bingeup-stats-chart-col')).toHaveCount(7);
+
+    const types = page.getByRole('region', { name: '题型表现' });
+    await expect(types).toContainText('英选中');
+    await expect(types).toContainText('中选英');
+    await expect(types).toContainText('语境选择');
+    await expect(types).toContainText('拼写');
+    expect(errors).toEqual([]);
+
+    await page.close();
+  });
 });

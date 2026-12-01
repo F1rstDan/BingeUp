@@ -44,7 +44,7 @@ npm run test:e2e     # 自动先构建 chrome-mv3，再运行 Playwright
 | `e2e/extension.spec.ts` | MV3 扩展加载、service worker 注册、manifest 名称/版本/四档图标、图标资源随包 |
 | `e2e/popup.spec.ts` | Popup 挂载并在无 activeTab 时渲染可理解降级状态（非空白/崩溃） |
 | `e2e/options.spec.ts` | 设置修改→保存→刷新持久化（经 background + IndexedDB 端到端）、反馈入口指向 GitHub Issues |
-| `e2e/stats.spec.ts` | 统计页渲染且无页面错误 |
+| `e2e/stats.spec.ts` | 统计页渲染、七日柱状图与题型表现且无页面错误 |
 | `e2e/dictionary.spec.ts` | 内置词库搜索、详情、学习状态标签与按状态筛选 |
 | `e2e/onboarding-layout.spec.ts` | 安装引导在 320px 宽度下无横向滚动 |
 | `e2e/site-scenarios.spec.ts` | 站点场景占位（skip），逐项指向下方人工矩阵 |
