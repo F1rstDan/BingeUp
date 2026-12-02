@@ -48,6 +48,7 @@ export const messageClient = {
     return send({ type: 'COOLDOWN_SKIP_QUESTION' });
   },
   async getNextLearningItem(options?: {
+    includedWordIds?: Set<string>;
     excludedWordIds?: Set<string>;
     allowSpelling?: boolean;
     allowEarlyShortTermReview?: boolean;
@@ -55,7 +56,12 @@ export const messageClient = {
     return send({
       type: 'LEARNING_GET_NEXT',
       options: options
-        ? { ...options, excludedWordIds: [...(options.excludedWordIds ?? [])] }
+        ? {
+            ...options,
+            includedWordIds:
+              options.includedWordIds === undefined ? undefined : [...options.includedWordIds],
+            excludedWordIds: [...(options.excludedWordIds ?? [])],
+          }
         : undefined,
     });
   },

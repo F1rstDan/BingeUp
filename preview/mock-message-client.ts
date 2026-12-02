@@ -258,6 +258,7 @@ export const messageClient = {
       site: siteState(hostname),
       onboardingCompleted: previewDemoState.onboardingCompleted,
       globalPausedUntil: previewDemoState.globalPausedUntil,
+      storageStatus: 'ok',
       dailyNewWordLimit: previewDemoState.settings.dailyNewWordLimit,
       stats: makeDemoPopupStats(previewDemoState.devScenario),
     };

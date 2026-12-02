@@ -9,6 +9,7 @@ import { BehaviorEventRepository } from '@/storage/repositories/behavior-event-r
 import { SessionLogRepository } from '@/storage/repositories/session-log-repository';
 import { StatsService, startOfLocalDay } from '@/stats/stats-service';
 import { BuiltInWordBank } from '@/dictionary/built-in-word-bank';
+import { RECOVERY_HEALTH_KEY } from '@/storage/recovery-snapshot';
 import type {
   AppSettings,
   BehaviorEventRecord,
@@ -25,7 +26,10 @@ function installChromeStorageMock() {
   const chromeStub = {
     storage: {
       local: {
-        get: async (key: string) => ({ [key]: store[key] }),
+        get: async (keys: string | string[]) => {
+          const requested = Array.isArray(keys) ? keys : [keys];
+          return Object.fromEntries(requested.map((key) => [key, store[key]]));
+        },
         set: async (entries: Record<string, unknown>) => {
           for (const [k, v] of Object.entries(entries)) {
             store[k] = v;
@@ -336,6 +340,7 @@ describe('message-router — Issue #9 新增消息', () => {
       site: { enabled: boolean; hostname: string };
       onboardingCompleted: boolean;
       globalPausedUntil: number;
+      storageStatus: string;
       dailyNewWordLimit: number;
     };
 
@@ -343,7 +348,25 @@ describe('message-router — Issue #9 新增消息', () => {
     expect(res.site.hostname).toBe('www.bilibili.com');
     expect(res.onboardingCompleted).toBe(true);
     expect(res.globalPausedUntil).toBe(7_000_000);
+    expect(res.storageStatus).toBe('ok');
     expect(res.dailyNewWordLimit).toBe(5);
+  });
+
+  it('GET_POPUP_DATA：存档隔离时返回 isolated', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(dictionaryFetch);
+    await chrome.storage.local.set({
+      [RECOVERY_HEALTH_KEY]: {
+        version: 1,
+        isolation: { detectedAt: 1, issues: [] },
+      },
+    });
+
+    const res = (await router.handle(
+      { type: 'GET_POPUP_DATA', hostname: 'www.bilibili.com' },
+      {} as chrome.runtime.MessageSender,
+    )) as { storageStatus: string };
+
+    expect(res.storageStatus).toBe('isolated');
   });
 });
 

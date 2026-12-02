@@ -239,6 +239,7 @@ export class LearningService {
    * - `excludedWordIds` 中的单词不会被选为新词或复习题，避免同一轮重复展示。
    */
   async getNextItem(options?: {
+    includedWordIds?: Set<string>;
     excludedWordIds?: Set<string>;
     allowSpelling?: boolean;
     allowEarlyShortTermReview?: boolean;
@@ -250,7 +251,8 @@ export class LearningService {
     ]);
     const allowSpelling = (options?.allowSpelling ?? false) && settings.spellingEnabled;
     const excludedWordIds = options?.excludedWordIds;
-    const selection = this.selectCards(allCards, now, excludedWordIds);
+    const includedWordIds = options?.includedWordIds;
+    const selection = this.selectCards(allCards, now, excludedWordIds, includedWordIds);
 
     if (selection.dueCard) {
       return this.wrapQuestion(await this.makeQuestionForCard(selection.dueCard, allowSpelling));
@@ -274,6 +276,7 @@ export class LearningService {
       settings.selectedDeckId,
       settings.selfRatedLevel,
       excludedWordIds,
+      includedWordIds,
     );
     if (candidate) {
       return { kind: 'new-word-presentation', presentation: { word: candidate } };
@@ -833,6 +836,7 @@ export class LearningService {
     cards: CardRecord[],
     now: number,
     excludedWordIds?: Set<string>,
+    includedWordIds?: Set<string>,
   ): CardSelection {
     let dueCard: CardRecord | undefined;
     let duePriority = 5;
@@ -847,6 +851,7 @@ export class LearningService {
         todayNewWordCount += 1;
       }
       if (excludedWordIds?.has(card.wordId)) continue;
+      if (includedWordIds !== undefined && !includedWordIds.has(card.wordId)) continue;
 
       const nextReviewAt = card.nextReviewAt;
       if (nextReviewAt !== undefined && nextReviewAt <= now) {
@@ -993,9 +998,26 @@ export class LearningService {
     selectedDeckId: string,
     selfRatedLevel: SelfRatedLevel,
     excludedWordIds?: Set<string>,
+    includedWordIds?: Set<string>,
   ): Promise<WordRecord | null> {
     const deckId = await this.getSelectedDeckId(selectedDeckId);
     const allExcluded = new Set([...existingWordIds, ...(excludedWordIds ?? [])]);
+    const deck = await this.deps.words.getDeck(deckId);
+    if (includedWordIds !== undefined) {
+      if (deck === null) return null;
+      const deckWordIds = new Set(deck.wordIds);
+      const includedWords = await this.deps.words.getWordsByIds([...includedWordIds]);
+      const eligible = includedWords.filter(
+        (word) => deckWordIds.has(word.id) && !allExcluded.has(word.id),
+      );
+      if (eligible.length === 0) return null;
+      const preferred = this.getPreferredDifficulty(selfRatedLevel);
+      const preferredEligible = eligible.filter((word) =>
+        preferred.includes(deck.wordDifficulties?.[word.id] ?? word.difficulty),
+      );
+      const pool = preferredEligible.length > 0 ? preferredEligible : eligible;
+      return pool[Math.floor(this.random() * pool.length)]!;
+    }
 
     // 逐级扩展的难度区间
     const preferred = this.getPreferredDifficulty(selfRatedLevel);

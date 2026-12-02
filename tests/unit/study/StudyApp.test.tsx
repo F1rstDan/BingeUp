@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LearningItem, SessionLogRecord, SubmissionResult } from '@/types';
 import { StudyApp } from '@/ui/study/StudyApp';
 
@@ -57,6 +57,11 @@ describe('StudyApp — 独立学习页', () => {
     mocks.saveLearningSession.mockResolvedValue(undefined);
   });
 
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    vi.unstubAllGlobals();
+  });
+
   it('完成一题后保存手动连续学习会话并显示总结', async () => {
     render(<StudyApp />);
 
@@ -99,5 +104,48 @@ describe('StudyApp — 独立学习页', () => {
 
     expect(await screen.findByText('暂无可学内容')).toBeInTheDocument();
     expect(mocks.saveLearningSession).not.toHaveBeenCalled();
+  });
+
+  it('提交失败后从当前进度重试，不清空本轮统计', async () => {
+    mocks.submitLearningAnswer
+      .mockRejectedValueOnce(new Error('保存失败'))
+      .mockResolvedValueOnce(RESULT);
+    render(<StudyApp />);
+
+    await screen.findByText('influence');
+    fireEvent.click(screen.getByText('影响'));
+    fireEvent.click(screen.getByRole('button', { name: /提交并结束/ }));
+
+    expect(await screen.findByText('保存失败')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '从当前进度重试' }));
+
+    expect(await screen.findByText('本轮学习完成')).toBeInTheDocument();
+    expect(screen.getByText('完成 1 道题，答对 1 道。')).toBeInTheDocument();
+    const session = mocks.saveLearningSession.mock.calls[0]![0] as SessionLogRecord;
+    expect(session.questionsAnswered).toBe(1);
+  });
+
+  it('读取词库传入的专项复习范围', async () => {
+    window.history.replaceState(null, '', '/study.html?scope=scope-1');
+    vi.stubGlobal('chrome', {
+      storage: {
+        session: {
+          get: vi.fn(async () => ({
+            'bingeup-study-scope': {
+              id: 'scope-1',
+              wordIds: ['w-influence'],
+              savedAt: Date.now(),
+            },
+          })),
+        },
+      },
+    });
+    render(<StudyApp />);
+
+    await waitFor(() => {
+      expect(mocks.getNextLearningItem).toHaveBeenCalledWith(
+        expect.objectContaining({ includedWordIds: new Set(['w-influence']) }),
+      );
+    });
   });
 });

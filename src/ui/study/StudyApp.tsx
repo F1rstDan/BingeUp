@@ -3,6 +3,7 @@ import { Button, Card, Tag, Title } from 'animal-island-ui';
 import { OVERLAY_SHELL_CSS } from '@/content/overlay-controller';
 import { messageClient } from '@/messaging/message-client';
 import { isGloballyPaused } from '@/pause/pause-rules';
+import { readStudyScope } from '@/study/study-scope';
 import type {
   AnswerSubmission,
   LearningItem,
@@ -18,6 +19,11 @@ import { WORD_SUMMARY_CSS } from '@/ui/overlay/word-summary-styles';
 import { SPEECH_CONTROLS_CSS } from '@/ui/speech/speech-controls-styles';
 
 type StudyPhase = 'loading' | 'learning' | 'summary' | 'paused' | 'empty' | 'error';
+
+type RetryState =
+  | { kind: 'start' }
+  | { kind: 'load'; result: SubmissionResult | null }
+  | { kind: 'action'; action: OverlayAction };
 
 interface StudySessionState {
   startedAt: number;
@@ -55,8 +61,11 @@ export function StudyApp(): JSX.Element {
   const [lastResult, setLastResult] = useState<SubmissionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
+  const [retryState, setRetryState] = useState<RetryState>({ kind: 'start' });
   const session = useRef<StudySessionState>(emptySession());
   const excludedWordIds = useRef(new Set<string>());
+  const includedWordIds = useRef<Set<string> | undefined>(undefined);
+  const scopeId = useRef<string | null>(null);
   const ended = useRef(false);
 
   useLayoutEffect(() => {
@@ -107,6 +116,7 @@ export function StudyApp(): JSX.Element {
       setError(null);
       try {
         const next = await messageClient.getNextLearningItem({
+          includedWordIds: includedWordIds.current,
           excludedWordIds: excludedWordIds.current,
           allowSpelling: true,
           allowEarlyShortTermReview: true,
@@ -130,6 +140,7 @@ export function StudyApp(): JSX.Element {
         setPhase('learning');
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : String(cause));
+        setRetryState({ kind: 'load', result: result ?? null });
         setPhase('error');
       }
     },
@@ -143,13 +154,29 @@ export function StudyApp(): JSX.Element {
     setPreviousResult(undefined);
     setLastResult(null);
     setSessionError(null);
-    await loadNextItem();
+    setRetryState({ kind: 'start' });
+    try {
+      if (scopeId.current !== null) {
+        const scopedWordIds = await readStudyScope(scopeId.current);
+        if (scopedWordIds === null) {
+          setError('专项复习范围已失效，请从词库重新进入。');
+          setPhase('error');
+          return;
+        }
+        includedWordIds.current = new Set(scopedWordIds);
+      }
+      await loadNextItem();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+      setPhase('error');
+    }
   }, [loadNextItem]);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
+        scopeId.current = new URL(window.location.href).searchParams.get('scope');
         const { globalPausedUntil } = await messageClient.getGlobalPauseStatus();
         if (cancelled) return;
         if (isGloballyPaused(globalPausedUntil, Date.now())) {
@@ -160,6 +187,7 @@ export function StudyApp(): JSX.Element {
       } catch (cause) {
         if (cancelled) return;
         setError(cause instanceof Error ? cause.message : String(cause));
+        setRetryState({ kind: 'start' });
         setPhase('error');
       }
     })();
@@ -223,36 +251,37 @@ export function StudyApp(): JSX.Element {
       if (action.type === 'correct-rating') {
         return messageClient.correctLearningRating(action.reviewLogId, action.correction);
       }
-      if (action.type === 'accept-new-word' || action.type === 'accept-new-word-and-continue') {
-        await messageClient.acceptNewWord(action.wordId);
-        session.current.initialOutcome ??= 'accepted-new';
-        session.current.acceptedNewWords += 1;
-        await loadNextItem();
-        return;
-      }
-      if (action.type === 'self-report' || action.type === 'self-report-and-continue') {
-        await messageClient.selfReportKnown(action.wordId);
-        session.current.initialOutcome ??= 'self-reported';
-        session.current.selfReportedWords += 1;
-        await loadNextItem();
-        return;
-      }
-      if (action.type === 'exit-learning') {
-        await finishSession('exit');
-        return;
-      }
-      if (action.type === 'skip') {
-        session.current.initialOutcome ??= 'skipped';
-        session.current.skipped += 1;
-        await finishSession('skipped');
-        return;
-      }
-      if (action.type === 'recover') {
-        setError('学习界面出现错误，请重试。');
-        setPhase('error');
-        return;
-      }
       try {
+        if (action.type === 'accept-new-word' || action.type === 'accept-new-word-and-continue') {
+          await messageClient.acceptNewWord(action.wordId);
+          session.current.initialOutcome ??= 'accepted-new';
+          session.current.acceptedNewWords += 1;
+          await loadNextItem();
+          return;
+        }
+        if (action.type === 'self-report' || action.type === 'self-report-and-continue') {
+          await messageClient.selfReportKnown(action.wordId);
+          session.current.initialOutcome ??= 'self-reported';
+          session.current.selfReportedWords += 1;
+          await loadNextItem();
+          return;
+        }
+        if (action.type === 'exit-learning') {
+          await finishSession('exit');
+          return;
+        }
+        if (action.type === 'skip') {
+          session.current.initialOutcome ??= 'skipped';
+          session.current.skipped += 1;
+          await finishSession('skipped');
+          return;
+        }
+        if (action.type === 'recover') {
+          setError('学习界面出现错误，请重试。');
+          setRetryState({ kind: 'start' });
+          setPhase('error');
+          return;
+        }
         if (action.type === 'submit-answer' || action.type === 'submit-and-continue') {
           const result = await submitAnswer(action);
           recordSubmission(result);
@@ -280,6 +309,7 @@ export function StudyApp(): JSX.Element {
         }
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : String(cause));
+        setRetryState({ kind: 'action', action });
         setPhase('error');
       }
     },
@@ -330,6 +360,22 @@ export function StudyApp(): JSX.Element {
   }
 
   if (phase === 'error') {
+    const hasProgress =
+      session.current.questionsAnswered > 0 ||
+      session.current.acceptedNewWords > 0 ||
+      session.current.selfReportedWords > 0 ||
+      session.current.skipped > 0;
+    const retry = (): void => {
+      setError(null);
+      setPhase('loading');
+      if (retryState.kind === 'action') {
+        void handleAction(retryState.action);
+      } else if (retryState.kind === 'load') {
+        void loadNextItem(retryState.result);
+      } else {
+        void beginSession();
+      }
+    };
     return (
       <IslandPage className="bingeup-study" label="独立学习">
         <Card className="bingeup-study-state">
@@ -339,9 +385,12 @@ export function StudyApp(): JSX.Element {
           <p className="bingeup-study-error" role="alert">
             {error ?? '发生了未知错误。'}
           </p>
-          <Button type="primary" onClick={() => void beginSession()}>
-            重试
+          <Button type="primary" onClick={retry}>
+            从当前进度重试
           </Button>
+          {hasProgress && (
+            <Button onClick={() => void finishSession('exit')}>结束并查看总结</Button>
+          )}
         </Card>
       </IslandPage>
     );
