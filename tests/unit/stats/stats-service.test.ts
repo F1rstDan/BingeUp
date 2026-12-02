@@ -488,6 +488,29 @@ describe('StatsService — 统计页指标（Issue #12 AC2）', () => {
     expect(stats.dueReviewCount).toBe(3); // c1, c3, c5
   });
 
+  it('按自然日汇总今天、明天和未来 7 天的到期数量', () => {
+    const todayStart = startOfLocalDay(NOW);
+    const dayStart = (offset: number): number => {
+      const date = new Date(todayStart);
+      date.setDate(date.getDate() + offset);
+      return date.getTime();
+    };
+    const cards = [
+      makeCard({ id: 'overdue', nextReviewAt: NOW - 1000 }),
+      makeCard({ id: 'later-today', nextReviewAt: todayStart + 20 * 60 * 60 * 1000 }),
+      makeCard({ id: 'tomorrow', nextReviewAt: dayStart(1) + 1000 }),
+      makeCard({ id: 'day-6', nextReviewAt: dayStart(6) + 1000 }),
+      makeCard({ id: 'day-7', nextReviewAt: dayStart(7) }),
+      makeCard({ id: 'unscheduled' }),
+    ];
+
+    expect(makeService().computeStats(cards, [], []).dueForecast).toEqual({
+      today: 2,
+      tomorrow: 1,
+      next7Days: 4,
+    });
+  });
+
   it('延迟复习正确率 = 长期复习词的复习日志正确率', () => {
     const service = makeService();
     const cards = [

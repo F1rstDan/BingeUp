@@ -701,6 +701,12 @@ export interface LearningStats {
   cardStatus: CardStatusStats;
   /** 待复习词数（nextReviewAt <= now 的学习卡数）。 */
   dueReviewCount: number;
+  /** 未来到期分布：今天（含逾期）、明天、未来 7 天。 */
+  dueForecast: {
+    today: number;
+    tomorrow: number;
+    next7Days: number;
+  };
   /** 延迟复习正确率（长期复习词的复习日志正确率，0-1）。 */
   delayedReviewAccuracy: number;
   longTermReview: {

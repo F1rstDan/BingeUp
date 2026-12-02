@@ -180,6 +180,17 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
     expect(within(overview).getByText('当前待复习词数')).toBeInTheDocument();
     expect(within(overview).getByText('4')).toBeInTheDocument();
 
+    const dueForecast = screen.getByRole('region', { name: '复习到期分布' });
+    expect(
+      within(dueForecast).getByText('今天（含逾期）').closest('.bingeup-stats-row'),
+    ).toHaveTextContent('今天（含逾期）4');
+    expect(within(dueForecast).getByText('明天').closest('.bingeup-stats-row')).toHaveTextContent(
+      '明天0',
+    );
+    expect(
+      within(dueForecast).getByText('未来 7 天（含今天）').closest('.bingeup-stats-row'),
+    ).toHaveTextContent('未来 7 天（含今天）4');
+
     const todayDetail = screen.getByRole('region', { name: '今日学习' });
     expect(within(todayDetail).getByText('自然完成题目')).toBeInTheDocument();
     expect(within(todayDetail).getByText('正确题数')).toBeInTheDocument();

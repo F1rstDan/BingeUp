@@ -235,6 +235,23 @@ export function StatsApp({
             </div>
           </IslandSection>
 
+          <IslandSection title="复习到期分布">
+            <Card className="bingeup-stats-detail">
+              <div className="bingeup-stats-row">
+                <span className="bingeup-stats-row-label">今天（含逾期）</span>
+                <span className="bingeup-stats-row-value">{stats.dueForecast.today}</span>
+              </div>
+              <div className="bingeup-stats-row">
+                <span className="bingeup-stats-row-label">明天</span>
+                <span className="bingeup-stats-row-value">{stats.dueForecast.tomorrow}</span>
+              </div>
+              <div className="bingeup-stats-row">
+                <span className="bingeup-stats-row-label">未来 7 天（含今天）</span>
+                <span className="bingeup-stats-row-value">{stats.dueForecast.next7Days}</span>
+              </div>
+            </Card>
+          </IslandSection>
+
           {/* AC1：今日统计明细 */}
           <IslandSection title="今日学习">
             <Card className="bingeup-stats-detail">
