@@ -25,6 +25,7 @@ import type {
   StartLearningResponse,
 } from '@/messaging/messages';
 import { addWebsite } from '@/sites/site-access';
+import { exactHttpsOriginPattern } from '@/sites/site-origin';
 import { hasExactHttpsPermission } from '@/sites/site-permission';
 import { FeedbackLink } from '@/ui/FeedbackLink';
 import { IslandPage, IslandSection } from '@/ui/island';
@@ -105,6 +106,22 @@ function PopupHeader(): JSX.Element {
         />
       </div>
     </header>
+  );
+}
+
+function StorageIsolationNotice(): JSX.Element {
+  return (
+    <section role="alert" aria-label="存档隔离">
+      <Card className="bingeup-notice">
+        <strong className="bingeup-state-title">存档隔离</strong>
+        <p className="bingeup-notice-text">
+          学习记录处于隔离状态，新的学习答案不会保存。请先到设置页核对并导出数据。
+        </p>
+        <Button type="text" size="small" onClick={() => void chrome.runtime.openOptionsPage()}>
+          打开设置
+        </Button>
+      </Card>
+    </section>
   );
 }
 
@@ -236,11 +253,16 @@ function formatCountdown(until: number, now: number): string {
   return `${minutes}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+function openStudyPage(): void {
+  void chrome.tabs.create({ url: chrome.runtime.getURL('/study.html') });
+}
+
 export function PopupApp(): JSX.Element {
   const [state, setState] = useState<PopupDisplayState | null>(null);
   const [ctx, setCtx] = useState<PopupContext | null>(null);
   const [stats, setStats] = useState<PopupLearningStats | undefined>(undefined);
   const [dailyNewWordLimit, setDailyNewWordLimit] = useState<number | null>(null);
+  const [storageStatus, setStorageStatus] = useState<'ok' | 'isolated'>('ok');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -272,6 +294,7 @@ export function PopupApp(): JSX.Element {
       setCtx({ hostname, url: tab.url, tabId: tab.id ?? null });
       setStats(data.stats);
       setDailyNewWordLimit(data.dailyNewWordLimit);
+      setStorageStatus(data.storageStatus ?? 'ok');
       setError(null);
     } catch (e) {
       setError(`加载失败：${e instanceof Error ? e.message : String(e)}`);
@@ -332,6 +355,7 @@ export function PopupApp(): JSX.Element {
       ctx={ctx}
       stats={stats}
       dailyNewWordLimit={dailyNewWordLimit}
+      storageStatus={storageStatus}
       notice={notice}
       onReload={load}
       onPauseStateChange={updatePauseState}
@@ -345,6 +369,7 @@ interface PopupViewProps {
   ctx: PopupContext;
   stats: PopupLearningStats | undefined;
   dailyNewWordLimit: number;
+  storageStatus: 'ok' | 'isolated';
   notice: string | null;
   onReload: () => Promise<void>;
   onPauseStateChange: (globalPausedUntil: number) => void;
@@ -356,6 +381,7 @@ function PopupView({
   ctx,
   stats,
   dailyNewWordLimit,
+  storageStatus,
   notice,
   onReload,
   onPauseStateChange,
@@ -386,17 +412,23 @@ function PopupView({
     return () => window.clearInterval(timer);
   }, [onReload, pauseMode, state.globalPausedUntil]);
 
+  const isolationNotice = storageStatus === 'isolated' ? <StorageIsolationNotice /> : null;
+
   // AC5：受保护页面
   if (state.isProtectedPage) {
     return (
       <IslandPage className="bingeup-popup">
         <PopupHeader />
+        {isolationNotice}
         <Card className="bingeup-state-card">
           <strong className="bingeup-state-title">当前页面不可用</strong>
           <p className="bingeup-hint">
             当前为浏览器受保护页面（{ctx.url}），刷刷升级无法在此运行。
           </p>
         </Card>
+        <Button block onClick={openStudyPage}>
+          打开独立学习页
+        </Button>
         <DisabledStartLearning reason="当前页面不支持学习。" />
         <DevToolsSlot />
       </IslandPage>
@@ -411,11 +443,21 @@ function PopupView({
     return (
       <IslandPage className="bingeup-popup">
         <PopupHeader />
+        {isolationNotice}
         <PopupSiteStatusCard
           tone="warning"
           hostname={state.hostname}
           statusLine="未启用 · 需要权限"
           badge={{ text: '需权限', color: 'app-yellow' }}
+          control={
+            <Button
+              size="small"
+              type="primary"
+              onClick={() => void handleGrantPermission(state.hostname, onReload, onNotice)}
+            >
+              授予权限
+            </Button>
+          }
         />
         <Card className="bingeup-state-card">
           <div className="bingeup-row">
@@ -423,10 +465,20 @@ function PopupView({
             <span className="bingeup-value">{state.hostname}</span>
           </div>
           <p className="bingeup-hint">
-            当前网站缺少主机权限，请在扩展管理页授予访问权限后刷新页面。
+            当前网站缺少主机权限。点击上方“授予权限”，授权后刷新当前页面。
           </p>
           <p className="bingeup-hint">需要权限 · 无学习遮罩 · 不控制视频</p>
         </Card>
+        {notice !== null && (
+          <Card className="bingeup-notice">
+            <p className="bingeup-notice-text" role="status">
+              {notice}
+            </p>
+          </Card>
+        )}
+        <Button block onClick={openStudyPage}>
+          打开独立学习页
+        </Button>
         <DisabledStartLearning reason="请先授予当前网站访问权限。" />
         <DevToolsSlot />
       </IslandPage>
@@ -468,6 +520,7 @@ function PopupView({
   return (
     <IslandPage className="bingeup-popup">
       <PopupHeader />
+      {isolationNotice}
 
       {/* AC3：当前网站状态 */}
       <PopupSiteStatusCard
@@ -495,6 +548,9 @@ function PopupView({
         title="今日学习"
         actions={
           <>
+            <Button type="text" size="small" aria-label="打开独立学习页" onClick={openStudyPage}>
+              独立学习
+            </Button>
             {stats !== undefined && stats.dueReviewCount > 0 && (
               <Tag size="small" color="app-teal">
                 待复习 {stats.dueReviewCount}
@@ -615,6 +671,26 @@ async function handleAddCustomSite(
       : '已加入当前网站，请刷新页面以启用学习。',
   );
   await onReload();
+}
+
+async function handleGrantPermission(
+  hostname: string,
+  onReload: () => Promise<void>,
+  onNotice: (msg: string | null) => void,
+): Promise<void> {
+  try {
+    const granted = await chrome.permissions.request({
+      origins: [exactHttpsOriginPattern(hostname)],
+    });
+    if (!granted) {
+      onNotice('未授予访问权限，仍无法在当前页面学习。');
+      return;
+    }
+    await onReload();
+    onNotice('已授予访问权限，请刷新当前页面后开始学习。');
+  } catch (error) {
+    onNotice(`授予权限失败：${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 async function handleSiteEnabledChange(

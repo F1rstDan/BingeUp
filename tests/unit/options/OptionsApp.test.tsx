@@ -456,7 +456,7 @@ describe('OptionsApp — Issue #10', () => {
     renderOptions();
     const input = await screen.findByLabelText('连续跳过降频（分钟，逗号分隔）');
 
-    for (const value of ['5,', '5, 1', '5, 15, 60']) {
+    for (const value of ['5,', '5, 1', '5, 15, 90']) {
       fireEvent.change(input, { target: { value } });
       expect(input).toHaveValue(value);
     }
@@ -465,7 +465,7 @@ describe('OptionsApp — Issue #10', () => {
 
     await waitFor(() => expect(mocks.setAppSettings).toHaveBeenCalledTimes(1));
     expect(mocks.setAppSettings.mock.calls[0]![0]).toEqual(
-      expect.objectContaining({ consecutiveSkipCooldowns: [5, 15, 60] }),
+      expect.objectContaining({ consecutiveSkipCooldowns: [5, 15, 90] }),
     );
   });
 
@@ -484,13 +484,67 @@ describe('OptionsApp — Issue #10', () => {
 
   it('保存成功提示可以手动关闭', async () => {
     renderOptions();
-    await screen.findByRole('button', { name: '保存设置' });
+    const limitInput = await screen.findByLabelText('每日新词上限');
+    fireEvent.change(limitInput, { target: { value: '6' } });
 
     fireEvent.click(screen.getByRole('button', { name: '保存设置' }));
     await screen.findByText('设置已保存');
 
     fireEvent.click(screen.getByRole('button', { name: '关闭提示' }));
     expect(screen.queryByText('设置已保存')).not.toBeInTheDocument();
+  });
+
+  it('没有修改时禁用保存，修改后提示并允许保存', async () => {
+    let stored: AppSettings = { ...SAMPLE_SETTINGS };
+    mocks.getAppSettings.mockImplementation(async () => ({ ...stored }));
+    mocks.setAppSettings.mockImplementation(async (next: AppSettings) => {
+      stored = next;
+      return next;
+    });
+    renderOptions();
+
+    const saveButton = await screen.findByRole('button', { name: '保存设置' });
+    expect(saveButton).toBeDisabled();
+    expect(screen.queryByText('有未保存的修改')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('每日新词上限'), { target: { value: '7' } });
+    expect(screen.getByText('有未保存的修改')).toBeInTheDocument();
+    expect(saveButton).toBeEnabled();
+
+    fireEvent.click(saveButton);
+    await screen.findByText('设置已保存');
+    expect(screen.queryByText('有未保存的修改')).not.toBeInTheDocument();
+    expect(saveButton).toBeDisabled();
+    expect(stored.dailyNewWordLimit).toBe(7);
+  });
+
+  it('连续跳过降频只改排版时不视为未保存修改', async () => {
+    renderOptions();
+
+    const cooldownInput = await screen.findByLabelText('连续跳过降频（分钟，逗号分隔）');
+    fireEvent.change(cooldownInput, { target: { value: '5,15,60' } });
+
+    expect(screen.queryByText('有未保存的修改')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '保存设置' })).toBeDisabled();
+
+    fireEvent.change(cooldownInput, { target: { value: '5, 16, 60' } });
+    expect(screen.getByText('有未保存的修改')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '保存设置' })).toBeEnabled();
+  });
+
+  it('有未保存修改时在离开页面前触发浏览器提示', async () => {
+    const addEventListener = vi.spyOn(window, 'addEventListener');
+    renderOptions();
+
+    const limitInput = await screen.findByLabelText('每日新词上限');
+    fireEvent.change(limitInput, { target: { value: '8' } });
+
+    await waitFor(() => {
+      expect(addEventListener).toHaveBeenCalledWith('beforeunload', expect.any(Function));
+    });
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
   });
 
   it('恢复默认需要二次确认，确认后调用 resetAppSettings', async () => {
@@ -761,7 +815,7 @@ describe('OptionsApp — Issue #10', () => {
     await renderOptionsAndOpenTab('网站管理');
     const host = await screen.findByText('bilibili.com');
     const row = host.closest('.bingeup-site-row') as HTMLElement;
-    fireEvent.click(within(row).getByRole('switch', { name: '启用 bilibili.com' }));
+    fireEvent.click(within(row).getByRole('switch', { name: '关闭 bilibili.com' }));
 
     await waitFor(() => {
       expect(mocks.setSiteEnabled).toHaveBeenCalledWith('bilibili.com', false);
@@ -1220,6 +1274,10 @@ describe('OptionsApp — Issue #10', () => {
     });
     fireEvent.change(fileInput, { target: { files: [file] } });
 
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('backup.json');
+    fireEvent.click(within(dialog).getByRole('button', { name: '恢复数据' }));
+
     await waitFor(() => {
       expect(mocks.importData).toHaveBeenCalledTimes(1);
     });
@@ -1246,6 +1304,9 @@ describe('OptionsApp — Issue #10', () => {
     });
     fireEvent.change(fileInput, { target: { files: [file] } });
 
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '恢复数据' }));
+
     await waitFor(() => {
       expect(mocks.importData).toHaveBeenCalledTimes(1);
     });
@@ -1255,6 +1316,22 @@ describe('OptionsApp — Issue #10', () => {
       expect(feedback.querySelector('[class*="animal-tag"]')).not.toBeNull();
       expect(screen.getByRole('button', { name: '导入数据' }).nextElementSibling).toBe(feedback);
     });
+  });
+
+  it('取消恢复时不会覆盖当前数据', async () => {
+    await renderOptionsAndOpenTab('数据管理');
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File([JSON.stringify({ version: 1 })], 'backup.json', {
+      type: 'application/json',
+    });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.importData).not.toHaveBeenCalled();
   });
 
   it('导入非 JSON 文件时显示就地错误提示', async () => {

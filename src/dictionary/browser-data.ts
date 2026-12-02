@@ -1,14 +1,31 @@
-import type { DeckRecord, WordRecord } from '@/types';
+import type { CardRecord, CardStage, DeckRecord, ReviewLogRecord, WordRecord } from '@/types';
 import { BuiltInWordBank } from '@/dictionary/built-in-word-bank';
 import { BUILT_IN_DECKS } from '@/dictionary/built-in/decks';
+import { summarizeWordErrors } from '@/learning/word-error-summary';
+import { openDatabase } from '@/storage/database';
+import { CardRepository } from '@/storage/repositories/card-repository';
+import { ReviewLogRepository } from '@/storage/repositories/review-log-repository';
 
 export interface DictionaryBrowserWord extends WordRecord {
   deckIds: string[];
   searchText: string;
 }
 
+export interface DictionaryWordProgress {
+  stage: CardStage;
+  nextReviewAt?: number;
+  due: boolean;
+  wrongCount: number;
+  lastWrongAt?: number;
+  lastWrongAnswer?: string;
+}
+
+export type DictionaryProgressFilter = 'all' | 'learned' | 'due' | 'wrong' | 'unlearned';
+
 export interface DictionaryBrowserData {
   words: DictionaryBrowserWord[];
+  progressByWordId: Record<string, DictionaryWordProgress>;
+  progressAvailable: boolean;
 }
 
 interface DictionaryBankPort {
@@ -41,11 +58,67 @@ function buildSearchText(word: WordRecord): string {
   return normalizeSearchText(terms.filter(Boolean).join('\n'));
 }
 
-/** 加载词库页所需的词条与词库成员关系，不依赖学习进度。 */
+interface DictionaryLearningSnapshot {
+  cards: CardRecord[];
+  logs: ReviewLogRecord[];
+}
+
+async function loadDictionaryLearningData(): Promise<DictionaryLearningSnapshot> {
+  const db = await openDatabase();
+  try {
+    const [cards, logs] = await Promise.all([
+      new CardRepository(db).getAll(),
+      new ReviewLogRepository(db).getAll(),
+    ]);
+    return { cards, logs };
+  } finally {
+    db.close();
+  }
+}
+
+function buildProgressByWordId(
+  cards: readonly CardRecord[],
+  logs: readonly ReviewLogRecord[],
+  now: number,
+): Record<string, DictionaryWordProgress> {
+  const wrongByWordId = new Map(
+    summarizeWordErrors(logs).map((summary) => [summary.wordId, summary]),
+  );
+
+  return Object.fromEntries(
+    cards.map((card) => {
+      const wrong = wrongByWordId.get(card.wordId);
+      return [
+        card.wordId,
+        {
+          stage: card.stage,
+          nextReviewAt: card.nextReviewAt,
+          due: card.nextReviewAt !== undefined && card.nextReviewAt <= now,
+          wrongCount: wrong?.wrongCount ?? 0,
+          lastWrongAt: wrong?.lastWrongAt,
+          lastWrongAnswer: wrong?.lastWrongAnswer,
+        },
+      ];
+    }),
+  );
+}
+
+/** 加载词库页所需的词条、词库成员关系与用户学习状态。 */
 export async function loadDictionaryBrowserData(
   bank: DictionaryBankPort = new BuiltInWordBank(),
+  loadLearningData: () => Promise<DictionaryLearningSnapshot> = loadDictionaryLearningData,
 ): Promise<DictionaryBrowserData> {
-  const words = await bank.listWords();
+  const [words, learningResult] = await Promise.all([
+    bank.listWords(),
+    loadLearningData().then(
+      (learning) => ({ available: true, ...learning }),
+      () => ({
+        available: false,
+        cards: [] as CardRecord[],
+        logs: [] as ReviewLogRecord[],
+      }),
+    ),
+  ]);
   const decks = await Promise.all(BUILT_IN_DECKS.map((deck) => bank.getDeck(deck.id)));
   const deckIdsByWord = new Map<string, string[]>();
   for (const [index, deck] of decks.entries()) {
@@ -69,7 +142,21 @@ export async function loadDictionaryBrowserData(
         (left, right) =>
           left.frequencyRank - right.frequencyRank || left.word.localeCompare(right.word, 'en'),
       ),
+    progressByWordId: buildProgressByWordId(learningResult.cards, learningResult.logs, Date.now()),
+    progressAvailable: learningResult.available,
   };
+}
+
+function matchesProgressFilter(
+  progress: DictionaryWordProgress | undefined,
+  filter: DictionaryProgressFilter,
+): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'unlearned') return progress === undefined;
+  if (progress === undefined) return false;
+  if (filter === 'due') return progress.due;
+  if (filter === 'wrong') return progress.wrongCount > 0;
+  return true;
 }
 
 /** 以空格分隔多个关键词；所有关键词都命中时才返回。 */
@@ -77,11 +164,14 @@ export function filterDictionaryWords(
   words: readonly DictionaryBrowserWord[],
   query: string,
   deckId: string,
+  progressFilter: DictionaryProgressFilter = 'all',
+  progressByWordId: Readonly<Record<string, DictionaryWordProgress>> = {},
 ): DictionaryBrowserWord[] {
   const terms = normalizeSearchText(query).split(/\s+/u).filter(Boolean);
   return words.filter(
     (word) =>
       (deckId === 'all' || word.deckIds.includes(deckId)) &&
-      terms.every((term) => word.searchText.includes(term)),
+      terms.every((term) => word.searchText.includes(term)) &&
+      matchesProgressFilter(progressByWordId[word.id], progressFilter),
   );
 }

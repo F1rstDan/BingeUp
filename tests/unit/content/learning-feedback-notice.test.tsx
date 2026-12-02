@@ -142,6 +142,9 @@ describe('LearningFeedbackNotice', () => {
     const liveSummary = feedback.querySelector('[role="status"]');
     expect(liveSummary).toHaveAttribute('aria-live', 'polite');
     expect(liveSummary).toHaveAttribute('aria-atomic', 'true');
+    expect(liveSummary).toHaveTextContent(
+      isCorrect ? '答对了。absorb，吸收；理解。' : '答错了。正确答案：absorb，吸收；理解。',
+    );
     expect(feedback).toHaveTextContent(isCorrect ? '答对了' : '答错了');
     expect(queries.getByRole('heading', { level: 2, name: 'absorb' })).toBeInTheDocument();
     expect(feedback).toHaveTextContent('吸收；理解');
@@ -200,6 +203,9 @@ describe('LearningFeedbackNotice', () => {
     expect(label).not.toHaveClass('bingeup-learning-feedback__sr-only');
     expect(submitted).toHaveTextContent('你的答案felt');
     expect(wrongValue).toHaveTextContent('felt');
+    expect(feedback.querySelector('[role="status"]')).toHaveTextContent(
+      '答错了。正确答案：absorb，吸收；理解。你的答案：felt。',
+    );
     expect(queries.getByRole('heading', { level: 2, name: 'absorb' })).toBeInTheDocument();
     expect(feedback).toHaveTextContent('吸收；理解');
   });

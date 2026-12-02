@@ -134,6 +134,55 @@ describe('StatsService — Issue #26 可信指标', () => {
     expect(stats.longTermReview.allTime).toEqual({ completed: 2, correct: 1, accuracy: 0.5 });
   });
 
+  it('按题型汇总全期完成题量与正确率', () => {
+    const stats = makeService().computeStats(
+      [],
+      [
+        makeLog({ id: 'en-1', questionType: 'en-to-zh', isCorrect: true }),
+        makeLog({ id: 'en-2', questionType: 'en-to-zh', isCorrect: false }),
+        makeLog({ id: 'zh-1', questionType: 'zh-to-en', isCorrect: true }),
+        makeLog({ id: 'context-1', questionType: 'context-choice', isCorrect: true }),
+      ],
+      [],
+    );
+
+    expect(stats.questionTypePerformance).toEqual([
+      { questionType: 'en-to-zh', completed: 2, correct: 1, accuracy: 0.5 },
+      { questionType: 'zh-to-en', completed: 1, correct: 1, accuracy: 1 },
+      { questionType: 'context-choice', completed: 1, correct: 1, accuracy: 1 },
+      { questionType: 'spelling', completed: 0, correct: 0, accuracy: 0 },
+    ]);
+  });
+
+  it('按累计错题次数生成薄弱词排序', () => {
+    const stats = makeService().computeStats(
+      [],
+      [
+        makeLog({ id: 'wrong-a', wordId: 'w-a', isCorrect: false, reviewedAt: NOW - 3000 }),
+        makeLog({ id: 'wrong-b', wordId: 'w-b', isCorrect: false, reviewedAt: NOW - 1000 }),
+        makeLog({
+          id: 'wrong-a-2',
+          wordId: 'w-a',
+          isCorrect: false,
+          reviewedAt: NOW - 2000,
+          selectedAnswer: '错误答案',
+        }),
+        makeLog({ id: 'right-a', wordId: 'w-a', isCorrect: true, reviewedAt: NOW }),
+      ],
+      [],
+    );
+
+    expect(stats.weakWords).toEqual([
+      {
+        wordId: 'w-a',
+        wrongCount: 2,
+        lastWrongAt: NOW - 2000,
+        lastWrongAnswer: '错误答案',
+      },
+      { wordId: 'w-b', wrongCount: 1, lastWrongAt: NOW - 1000, lastWrongAnswer: '放弃' },
+    ]);
+  });
+
   it('五分钟内恢复的暂停不计，持续五分钟的暂停计一次', () => {
     const stats = makeService().computeStats(
       [],
@@ -437,6 +486,29 @@ describe('StatsService — 统计页指标（Issue #12 AC2）', () => {
     ];
     const stats = service.computeStats(cards, [], []);
     expect(stats.dueReviewCount).toBe(3); // c1, c3, c5
+  });
+
+  it('按自然日汇总今天、明天和未来 7 天的到期数量', () => {
+    const todayStart = startOfLocalDay(NOW);
+    const dayStart = (offset: number): number => {
+      const date = new Date(todayStart);
+      date.setDate(date.getDate() + offset);
+      return date.getTime();
+    };
+    const cards = [
+      makeCard({ id: 'overdue', nextReviewAt: NOW - 1000 }),
+      makeCard({ id: 'later-today', nextReviewAt: todayStart + 20 * 60 * 60 * 1000 }),
+      makeCard({ id: 'tomorrow', nextReviewAt: dayStart(1) + 1000 }),
+      makeCard({ id: 'day-6', nextReviewAt: dayStart(6) + 1000 }),
+      makeCard({ id: 'day-7', nextReviewAt: dayStart(7) }),
+      makeCard({ id: 'unscheduled' }),
+    ];
+
+    expect(makeService().computeStats(cards, [], []).dueForecast).toEqual({
+      today: 2,
+      tomorrow: 1,
+      next7Days: 4,
+    });
   });
 
   it('延迟复习正确率 = 长期复习词的复习日志正确率', () => {

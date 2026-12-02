@@ -22,6 +22,7 @@ import {
   unregisterCustomContentScript,
 } from '@/sites/custom-content-script';
 import { ONBOARDING_HOSTNAMES, selectedOnboardingHostnames } from '@/onboarding/onboarding-service';
+import { isStorageIsolationActive } from '@/storage/recovery-snapshot';
 import type { BehaviorEventRecord } from '@/types';
 import type { ExtensionMessage, PopupLearningStats } from '@/messaging/messages';
 
@@ -155,6 +156,10 @@ export function createMessageRouter(store: LocalSettingsStore, db: IDBDatabase |
         const options = message.options
           ? {
               ...message.options,
+              includedWordIds:
+                message.options.includedWordIds === undefined
+                  ? undefined
+                  : new Set(message.options.includedWordIds),
               excludedWordIds: new Set(message.options.excludedWordIds ?? []),
             }
           : undefined;
@@ -314,11 +319,13 @@ export function createMessageRouter(store: LocalSettingsStore, db: IDBDatabase |
       case 'GET_POPUP_DATA': {
         const now = Date.now();
         const site = await store.getSite(message.hostname);
-        const [onboardingCompleted, globalPausedUntil, appSettings] = await Promise.all([
-          store.isOnboardingCompleted(),
-          store.getGlobalPausedUntil(),
-          store.getAppSettings(),
-        ]);
+        const [onboardingCompleted, globalPausedUntil, appSettings, storageIsolated] =
+          await Promise.all([
+            store.isOnboardingCompleted(),
+            store.getGlobalPausedUntil(),
+            store.getAppSettings(),
+            isStorageIsolationActive(),
+          ]);
         let stats: PopupLearningStats | undefined;
         if (db) {
           try {
@@ -332,6 +339,7 @@ export function createMessageRouter(store: LocalSettingsStore, db: IDBDatabase |
           site: { ...site, hostname: message.hostname },
           onboardingCompleted,
           globalPausedUntil,
+          storageStatus: storageIsolated ? 'isolated' : 'ok',
           dailyNewWordLimit: appSettings.dailyNewWordLimit,
           stats,
         };

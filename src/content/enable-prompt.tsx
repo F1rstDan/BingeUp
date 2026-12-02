@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Button, Card } from 'animal-island-ui';
 import { getIslandShadowStyleBundle, registerIslandFontFaces } from '@/ui/island/shadow-styles';
+import { appendContentHost, followFullscreen } from '@/content/ui-surface';
 
 /**
  * 跳过引导后的有限启用提示（Issue #9 AC2；M6a 工单 #45 迁移为原版视觉）。
@@ -169,18 +170,20 @@ export function showEnablePrompt(
   shadow.appendChild(mountPoint);
 
   const root = createRoot(mountPoint);
+  const stopFollowingFullscreen = followFullscreen(host);
   let disposed = false;
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
     if (activePrompt?.dispose === dispose) activePrompt = null;
+    stopFollowingFullscreen();
     root.unmount();
     host.remove();
   };
 
   activePrompt = { dispose };
   root.render(<EnablePromptView hostname={hostname} callbacks={callbacks} onClose={dispose} />);
-  document.documentElement.appendChild(host);
+  appendContentHost(host);
 
   return {
     remove: dispose,

@@ -1,4 +1,5 @@
 import { getIslandShadowStyleBundle, registerIslandFontFaces } from '@/ui/island/shadow-styles';
+import { appendContentHost, followFullscreen } from '@/content/ui-surface';
 
 const NOTICE_ID = 'bingeup-persistence-notice';
 
@@ -128,6 +129,7 @@ export class PersistenceNotice implements PersistenceNoticePort {
     actions.append(dismissButton, retryButton);
     notice.append(title, detail, status, actions);
     shadow.append(style, notice);
+    const stopFollowingFullscreen = followFullscreen(host);
 
     let disposed = false;
     let retrying = false;
@@ -135,6 +137,7 @@ export class PersistenceNotice implements PersistenceNoticePort {
       if (disposed) return;
       disposed = true;
       if (this.dispose === dispose) this.dispose = null;
+      stopFollowingFullscreen();
       host.remove();
     };
     this.dispose = dispose;
@@ -169,6 +172,6 @@ export class PersistenceNotice implements PersistenceNoticePort {
         });
     });
 
-    document.documentElement.appendChild(host);
+    appendContentHost(host);
   }
 }

@@ -126,6 +126,10 @@ export class TimedLearningAdapter implements VideoSiteAdapter {
         const video = this.delegate.findPrimaryVideo();
         if (!video || this.delegate.isAdvertisement(video) || this.delegate.isPreview(video))
           return;
+        if (video.paused || video.ended) {
+          lastTriggerAt = now;
+          return;
+        }
         const identity = this.delegate.getVideoIdentity(video);
         if (!identity) return;
         if (identity !== currentIdentity) {

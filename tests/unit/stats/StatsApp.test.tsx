@@ -180,6 +180,17 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
     expect(within(overview).getByText('当前待复习词数')).toBeInTheDocument();
     expect(within(overview).getByText('4')).toBeInTheDocument();
 
+    const dueForecast = screen.getByRole('region', { name: '复习到期分布' });
+    expect(
+      within(dueForecast).getByText('今天（含逾期）').closest('.bingeup-stats-row'),
+    ).toHaveTextContent('今天（含逾期）4');
+    expect(within(dueForecast).getByText('明天').closest('.bingeup-stats-row')).toHaveTextContent(
+      '明天0',
+    );
+    expect(
+      within(dueForecast).getByText('未来 7 天（含今天）').closest('.bingeup-stats-row'),
+    ).toHaveTextContent('未来 7 天（含今天）4');
+
     const todayDetail = screen.getByRole('region', { name: '今日学习' });
     expect(within(todayDetail).getByText('自然完成题目')).toBeInTheDocument();
     expect(within(todayDetail).getByText('正确题数')).toBeInTheDocument();
@@ -192,7 +203,7 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
     const cardStatus = screen.getByRole('region', { name: '当前学习卡状态' });
     expect(within(cardStatus).getByText('短期学习')).toBeInTheDocument();
     expect(within(cardStatus).getByText('长期复习')).toBeInTheDocument();
-    expect(within(cardStatus).getByText('自报已知')).toBeInTheDocument();
+    expect(within(cardStatus).getByText('自报认识')).toBeInTheDocument();
   });
 
   it('没有学习卡时显示空状态，且概览为零值', async () => {
@@ -224,7 +235,7 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
     expect(within(cardStatus).getByText('短期学习')).toBeInTheDocument();
     expect(within(cardStatus).getByText('2')).toBeInTheDocument();
     expect(within(cardStatus).getByText('长期复习')).toBeInTheDocument();
-    expect(within(cardStatus).getByText('自报已知')).toBeInTheDocument();
+    expect(within(cardStatus).getByText('自报认识')).toBeInTheDocument();
 
     const bars = within(cardStatus).getAllByRole('progressbar');
     expect(bars.map((bar) => bar.getAttribute('aria-valuenow'))).toEqual(['50', '25', '25']);
@@ -257,14 +268,16 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
       ],
     });
 
-    render(<StatsApp />);
+    render(<StatsApp loadWordLabels={async () => ({ w2: 'absorb' })} />);
 
     fireEvent.click(await screen.findByRole('tab', { name: '趋势' }));
 
     const panel = screen.getByRole('tabpanel', { name: '趋势' });
     const trend = within(panel).getByRole('region', { name: '近 7 日趋势' });
     expect(trend).toBeInTheDocument();
+    expect(within(trend).getByText('完成 1 道题，1 天有答题记录。')).toBeInTheDocument();
     expect(within(trend).getByText(/7月11日/)).toBeInTheDocument();
+    expect(within(trend).getByText(/今天/)).toBeInTheDocument();
     expect(
       within(panel).getByText(/自然 1 · 跳过 — · 暂停 0 · 连续 0\/0 · 长期 1\/100%/),
     ).toBeInTheDocument();
@@ -281,6 +294,18 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
     expect(within(allTime).getByText('正确率')).toBeInTheDocument();
     expect(within(allTime).getByText('67%')).toBeInTheDocument();
     expect(within(allTime).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '67');
+
+    const typePerformance = within(panel).getByRole('region', { name: '题型表现' });
+    expect(within(typePerformance).getByText('英选中')).toBeInTheDocument();
+    expect(within(typePerformance).getByText('2/3 · 67%')).toBeInTheDocument();
+    expect(within(typePerformance).getByText('拼写')).toBeInTheDocument();
+    expect(
+      within(typePerformance).getByRole('progressbar', { name: '拼写正确率' }),
+    ).toHaveAttribute('aria-valuetext', '暂无样本');
+
+    const weakWords = within(panel).getByRole('region', { name: '最常错的词' });
+    expect(within(weakWords).getByText('1. absorb')).toBeInTheDocument();
+    expect(within(weakWords).getByText('累计错 1 次')).toBeInTheDocument();
   });
 
   it('周对比没有完成题目时正确率显示为无样本', async () => {

@@ -25,6 +25,7 @@ export type ExtensionMessage =
   | {
       type: 'LEARNING_GET_NEXT';
       options?: {
+        includedWordIds?: string[];
         excludedWordIds?: string[];
         allowSpelling?: boolean;
         allowEarlyShortTermReview?: boolean;
@@ -141,6 +142,8 @@ export interface PopupDataResponse {
   site: SiteStateResponse;
   onboardingCompleted: boolean;
   globalPausedUntil: number;
+  /** 存档隔离时，学习写入会被 background 拒绝。 */
+  storageStatus: 'ok' | 'isolated';
   /** 当前每日新词上限，用于显示今日进度。 */
   dailyNewWordLimit: number;
   /** 本地学习统计；数据库不可用时缺省，不能阻塞面板状态显示。 */

@@ -151,6 +151,16 @@ function pressKey(key: string, init: KeyboardEventInit = {}) {
   fireEvent.keyDown(document, { key, ...init });
 }
 
+describe('OverlayApp — 初始焦点', () => {
+  it.each([
+    ['新词展示', { kind: 'new-word-presentation', presentation: NEW_WORD_PRESENTATION }],
+    ['选择题', { kind: 'question', question: QUESTION }],
+  ] as const)('%s挂载时焦点进入题卡', (_label, item) => {
+    renderOverlay(item);
+    expect(screen.getByRole('dialog')).toHaveFocus();
+  });
+});
+
 const FEEDBACK_NOTICE_ATTRIBUTE = 'data-test-learning-feedback-notice';
 
 /** 模拟右下角的真实反馈形态：独立 Shadow DOM、非模态 status，不抢焦点。 */
@@ -187,6 +197,7 @@ describe('OverlayApp — 新词展示', () => {
     expect(screen.getByText('He abandoned his car.')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: /选项/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /词条详情/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
   });
 
   it('合并同词性主释义，在同一卡片翻阅例句和双语释义', () => {
@@ -700,6 +711,97 @@ describe('OverlayApp — 快捷键', () => {
       pressKey('Escape');
       expect(onAction).toHaveBeenCalledWith({ type: 'skip' });
     });
+
+    it('快捷键阻止事件继续传给宿主页', () => {
+      renderOverlay({ kind: 'question', question: QUESTION });
+      const hostHandler = vi.fn();
+      document.addEventListener('keydown', hostHandler);
+
+      expect(fireEvent.keyDown(document, { key: '1', cancelable: true })).toBe(false);
+      expect(hostHandler).not.toHaveBeenCalled();
+
+      document.removeEventListener('keydown', hostHandler);
+    });
+
+    it('Tab 和 Shift+Tab 在题卡内循环焦点', () => {
+      renderOverlay({ kind: 'question', question: QUESTION });
+      const dialog = screen.getByRole('dialog');
+      const focusables = within(dialog)
+        .getAllByRole('button')
+        .filter((button) => !button.hasAttribute('disabled'));
+      const first = focusables[0]!;
+      const last = focusables[focusables.length - 1]!;
+
+      last.focus();
+      fireEvent.keyDown(last, { key: 'Tab', cancelable: true });
+      expect(first).toHaveFocus();
+
+      first.focus();
+      fireEvent.keyDown(first, { key: 'Tab', shiftKey: true, cancelable: true });
+      expect(last).toHaveFocus();
+    });
+
+    it('焦点在题卡外时按 Tab 会被拉回题卡', () => {
+      renderOverlay({ kind: 'question', question: QUESTION });
+      const dialog = screen.getByRole('dialog');
+      const first = within(dialog)
+        .getAllByRole('button')
+        .find((button) => !button.hasAttribute('disabled'))!;
+      const outside = document.createElement('button');
+      document.body.appendChild(outside);
+      outside.focus();
+
+      expect(fireEvent.keyDown(outside, { key: 'Tab', cancelable: true })).toBe(false);
+      expect(first).toHaveFocus();
+
+      fireEvent.keyDown(outside, { key: 'Tab', shiftKey: true, cancelable: true });
+      const last = within(dialog)
+        .getAllByRole('button')
+        .filter((button) => !button.hasAttribute('disabled'))
+        .at(-1)!;
+      expect(last).toHaveFocus();
+      outside.remove();
+    });
+
+    it('隐藏按钮不参与焦点循环', () => {
+      renderOverlay({ kind: 'question', question: QUESTION });
+      const dialog = screen.getByRole('dialog');
+      const focusables = within(dialog)
+        .getAllByRole('button')
+        .filter((button) => !button.hasAttribute('disabled'));
+      const first = focusables[0]!;
+      const last = focusables.at(-1)!;
+      const hidden = document.createElement('button');
+      hidden.setAttribute('aria-hidden', 'true');
+      dialog.appendChild(hidden);
+
+      last.focus();
+      fireEvent.keyDown(last, { key: 'Tab', cancelable: true });
+      expect(first).toHaveFocus();
+    });
+
+    it('焦点在选项上按 Enter 交给按钮处理，不提交答案', () => {
+      const onAction = renderOverlay({ kind: 'question', question: QUESTION });
+      pressKey('1');
+      const option = screen.getByRole('button', { name: '释放' });
+      option.focus();
+
+      expect(fireEvent.keyDown(option, { key: 'Enter', cancelable: true })).toBe(true);
+      expect(onAction).not.toHaveBeenCalled();
+    });
+
+    it('焦点在跳过按钮上按 Enter 不提交已选答案', () => {
+      const onAction = renderOverlay({ kind: 'question', question: QUESTION });
+      pressKey('1');
+      const skip = screen.getByRole('button', { name: /^跳过/ });
+      skip.focus();
+
+      fireEvent.keyDown(skip, { key: 'Enter', cancelable: true });
+      expect(onAction).not.toHaveBeenCalled();
+
+      fireEvent.click(skip);
+      expect(onAction).toHaveBeenCalledWith({ type: 'skip' });
+    });
   });
 
   describe('快捷键防重复', () => {
@@ -844,6 +946,35 @@ describe('OverlayApp — 连续学习模式（Issue #8）', () => {
       expect(banner).toHaveAttribute('data-correct', String(isCorrect));
       expect(banner.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
       expect(container.querySelector('.bingeup-card')?.firstElementChild).toBe(banner);
+    });
+
+    it('上一题答对时可以纠正评分，且不会锁住当前题', async () => {
+      const onAction = vi.fn().mockResolvedValue({});
+      render(
+        <OverlayApp
+          item={{ kind: 'question', question: QUESTION }}
+          onAction={onAction}
+          isContinuous
+          previousResult={PREVIOUS_RESULT}
+        />,
+      );
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: '太简单' }));
+      });
+
+      expect(onAction).toHaveBeenNthCalledWith(1, {
+        type: 'correct-rating',
+        reviewLogId: PREVIOUS_RESULT.reviewLogId,
+        correction: 'too-easy',
+      });
+      expect(screen.getByText('已标记为太简单')).toBeInTheDocument();
+
+      pressKey('1');
+      pressKey('Enter');
+      expect(onAction).toHaveBeenLastCalledWith(
+        expect.objectContaining({ type: 'submit-and-end' }),
+      );
     });
   });
 

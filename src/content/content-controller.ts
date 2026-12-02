@@ -59,6 +59,7 @@ export interface OverlayPort {
 /** 学习服务端口：控制器通过它获取学习项目并处理用户动作。 */
 export interface LearningServicePort {
   getNextItem(options?: {
+    includedWordIds?: Set<string>;
     excludedWordIds?: Set<string>;
     allowSpelling?: boolean;
     allowEarlyShortTermReview?: boolean;

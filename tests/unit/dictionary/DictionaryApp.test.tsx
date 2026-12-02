@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DictionaryBrowserData } from '@/dictionary/browser-data';
 import { DictionaryApp } from '@/ui/dictionary/DictionaryApp';
 
@@ -48,9 +48,25 @@ const DATA: DictionaryBrowserData = {
       searchText: 'able 能够 ability',
     },
   ],
+  progressByWordId: {
+    'w-abandon': {
+      stage: 'long-term',
+      nextReviewAt: 1,
+      due: true,
+      wrongCount: 2,
+      lastWrongAt: 1,
+      lastWrongAnswer: '阅读理解',
+    },
+  },
+  progressAvailable: true,
 };
 
 describe('DictionaryApp', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    vi.unstubAllGlobals();
+  });
+
   it('搜索词条并打开详细单词', async () => {
     const loadData = vi.fn().mockResolvedValue(DATA);
     render(<DictionaryApp loadData={loadData} />);
@@ -58,6 +74,10 @@ describe('DictionaryApp', () => {
     expect(await screen.findByText('共 2 个词条')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'abandon' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'able' })).toBeInTheDocument();
+    expect(screen.getByText('长期复习')).toBeInTheDocument();
+    expect(screen.getByText('待复习')).toBeInTheDocument();
+    expect(screen.getByText('错 2 次')).toBeInTheDocument();
+    expect(screen.getByText('已学习 1 个 · 待复习 1 个 · 错词 1 个')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('搜索词库'), { target: { value: '放弃' } });
 
@@ -71,6 +91,10 @@ describe('DictionaryApp', () => {
     expect(within(dialog).getByRole('heading', { name: 'abandon' })).toBeInTheDocument();
     expect(dialog).toHaveTextContent('They had to abandon the car.');
     expect(dialog).toHaveTextContent('放任');
+    expect(dialog).toHaveTextContent('长期复习');
+    expect(dialog).toHaveTextContent('待复习');
+    expect(dialog).toHaveTextContent('累计错题2 次');
+    expect(dialog).toHaveTextContent('最近错答阅读理解');
 
     fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -84,6 +108,81 @@ describe('DictionaryApp', () => {
     });
 
     expect(await screen.findByText('没有找到匹配的单词')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '查看全部词条' }));
+    expect(screen.getByLabelText('搜索词库')).toHaveValue('');
+    expect(screen.getByRole('heading', { name: 'abandon' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'able' })).toBeInTheDocument();
+  });
+
+  it('可以按学习状态筛选词条', async () => {
+    render(<DictionaryApp loadData={async () => DATA} />);
+
+    const statusFilter = await screen.findByRole('combobox', { name: '筛选学习状态' });
+    fireEvent.click(statusFilter);
+    fireEvent.click(await screen.findByRole('option', { name: '待复习 (1)' }));
+
+    expect(screen.getByRole('heading', { name: 'abandon' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'able' })).not.toBeInTheDocument();
+    expect(screen.getByText('找到 1 个词条')).toBeInTheDocument();
+
+    fireEvent.click(statusFilter);
+    fireEvent.click(await screen.findByRole('option', { name: '错词 (1)' }));
+
+    expect(screen.getByRole('heading', { name: 'abandon' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'able' })).not.toBeInTheDocument();
+  });
+
+  it('有待复习词时可以打开独立学习页', async () => {
+    const createTab = vi.fn();
+    const setScope = vi.fn(async (_value: Record<string, unknown>) => undefined);
+    vi.stubGlobal('chrome', {
+      tabs: { create: createTab },
+      runtime: { getURL: (path: string) => `chrome-extension://test${path}` },
+      storage: { session: { set: setScope } },
+    });
+    render(<DictionaryApp loadData={async () => DATA} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '开始复习' }));
+
+    await waitFor(() => {
+      expect(createTab).toHaveBeenCalledWith({
+        url: expect.stringMatching(/^chrome-extension:\/\/test\/study\.html\?scope=/),
+      });
+    });
+    const stored = setScope.mock.calls[0]?.[0] as Record<string, { wordIds: string[] }> | undefined;
+    expect(stored?.['bingeup-study-scope']?.wordIds).toEqual(['w-abandon', 'w-able']);
+  });
+
+  it('可以按当前筛选导出 Anki TSV', async () => {
+    const NativeURL = globalThis.URL;
+    const createObjectURL = vi.fn((_blob: Blob) => 'blob:tsv');
+    const revokeObjectURL = vi.fn();
+    class TestURL extends NativeURL {}
+    Object.defineProperties(TestURL, {
+      createObjectURL: { value: createObjectURL },
+      revokeObjectURL: { value: revokeObjectURL },
+    });
+    vi.stubGlobal('URL', TestURL);
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    render(<DictionaryApp loadData={async () => DATA} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '导出当前筛选' }));
+
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(createObjectURL.mock.calls[0]![0]).toBeInstanceOf(Blob);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:tsv');
+    click.mockRestore();
+  });
+
+  it('可从错词链接直接打开错词筛选', async () => {
+    window.history.replaceState(null, '', '/?progress=wrong');
+    render(<DictionaryApp loadData={async () => DATA} />);
+
+    expect(await screen.findByRole('heading', { name: 'abandon' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'able' })).not.toBeInTheDocument();
   });
 
   it('加载失败后可以重试', async () => {

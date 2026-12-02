@@ -2159,6 +2159,14 @@ function makeTimedController(
   };
   const siteState = fakeSiteState(opts.firstPending ?? false);
   const playback = fakePlayback({ playing: opts.playing ?? true });
+  Object.defineProperty(video, 'paused', {
+    configurable: true,
+    get: () => playback.paused,
+  });
+  Object.defineProperty(video, 'ended', {
+    configurable: true,
+    value: false,
+  });
   const learningService = fakeLearningService(LEARNING_ITEM);
 
   const controller = new ContentController({
@@ -2192,6 +2200,9 @@ function makeTimedController(
     },
     setAd(value: boolean) {
       isAd = value;
+    },
+    setPlaying(value: boolean) {
+      playback.setPlaying(value);
     },
     enable(intervalMinutes: number) {
       settings = { longVideoTimedLearningEnabled: true, longVideoIntervalMinutes: intervalMinutes };
@@ -2474,27 +2485,29 @@ describe('ContentController — 长视频定时学习集成（Issue #24 AC9）',
     expect(harness.playback.paused).toBe(false);
   });
 
-  it('定时交互期间原本暂停的视频保持暂停，结束后不恢复播放（AC8）', async () => {
+  it('暂停的视频不产生定时触发，恢复播放后重新计时', async () => {
     const harness = makeTimedController({ enabled: true, intervalMinutes: 10, playing: false });
     harness.emitBase('bv-1');
     await harness.tick();
     expect(harness.playback.paused).toBe(true);
 
-    // 定时触发到达
+    // 处理新视频的首次自然触发。
     harness.overlay.fireAction({ type: 'skip' });
     await harness.tick();
     harness.cooldownStore.current.nextAllowedAt = 0;
+    const openCallsAfterBase = harness.overlay.openCalls;
 
     harness.advance(10 * MS_PER_MIN);
     await harness.tick();
-    expect(harness.overlay.openCalls).toBe(2);
-    // 第二次交互期间视频保持暂停
+    // 暂停期间到时间也不触发。
+    expect(harness.overlay.openCalls).toBe(openCallsAfterBase);
     expect(harness.playback.paused).toBe(true);
 
-    // 结束后不恢复播放（原本就是暂停的）
-    harness.overlay.fireAction({ type: 'skip' });
+    // 恢复播放后需重新等待完整间隔。
+    harness.setPlaying(true);
+    harness.advance(10 * MS_PER_MIN);
     await harness.tick();
-    expect(harness.playback.paused).toBe(true);
+    expect(harness.overlay.openCalls).toBe(openCallsAfterBase + 1);
   });
 });
 

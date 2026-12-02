@@ -15,7 +15,39 @@ export type { OverlayAction };
 
 /** 快捷键提示：按钮内的装饰性提示，用原版令牌着色，不覆盖按钮组件样式。 */
 function KeyHint({ children }: { children: string }) {
-  return <span className="bingeup-key-hint">{children}</span>;
+  return (
+    <span className="bingeup-key-hint" aria-hidden="true">
+      {children}
+    </span>
+  );
+}
+
+function consumeKeyboardEvent(event: KeyboardEvent): void {
+  event.preventDefault();
+  event.stopPropagation();
+  event.stopImmediatePropagation();
+}
+
+function isKeyboardControl(event: KeyboardEvent): boolean {
+  const origin = event.composedPath()[0] ?? event.target;
+  return (
+    origin instanceof Element &&
+    origin.closest(
+      'button, input, textarea, select, a[href], summary, [contenteditable="true"], [role="button"], [role="link"]',
+    ) !== null
+  );
+}
+
+function focusableElements(container: HTMLElement | null): HTMLElement[] {
+  if (container === null) return [];
+  return Array.from(
+    container.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+    ),
+  ).filter((element) => {
+    if (element.closest('[inert], [hidden], [aria-hidden="true"]') !== null) return false;
+    return typeof element.checkVisibility !== 'function' || element.checkVisibility();
+  });
 }
 
 interface OverlayAppProps {
@@ -52,6 +84,11 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
   const [selected, setSelected] = useState<number | null>(null);
   const [spelledAnswer, setSpelledAnswer] = useState('');
   const [answerChanges, setAnswerChanges] = useState(0);
+  const [previousCorrection, setPreviousCorrection] = useState<'too-easy' | 'too-hard' | null>(
+    null,
+  );
+  const [correctingPrevious, setCorrectingPrevious] = useState(false);
+  const [correctionError, setCorrectionError] = useState<string | null>(null);
   const [contextTranslationHint, setContextTranslationHint] = useState<{
     questionId: string | null;
     open: boolean;
@@ -60,6 +97,7 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
   const actionLockedRef = useRef(false);
   const startTimeRef = useRef<number>(Date.now());
   const spellingInputRef = useRef<HTMLDivElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
   const ownerId = useId();
 
   /** 终态动作：禁用所有交互并发出回调。 */
@@ -132,41 +170,109 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
     }
   }, [item, done]);
 
+  useEffect(() => {
+    if (item.kind !== 'spelling-question') overlayRef.current?.focus({ preventScroll: true });
+  }, [item]);
+
+  useEffect(() => {
+    setPreviousCorrection(null);
+    setCorrectionError(null);
+  }, [previousResult?.reviewLogId]);
+
+  const correctPrevious = useCallback(
+    async (correction: 'too-easy' | 'too-hard'): Promise<void> => {
+      if (previousResult === undefined || !previousResult.isCorrect) return;
+      if (correctingPrevious || previousCorrection !== null) return;
+      setCorrectingPrevious(true);
+      setCorrectionError(null);
+      try {
+        await onAction({
+          type: 'correct-rating',
+          reviewLogId: previousResult.reviewLogId,
+          correction,
+        });
+        setPreviousCorrection(correction);
+      } catch {
+        setCorrectionError('评分纠正失败，请重试。');
+      } finally {
+        setCorrectingPrevious(false);
+      }
+    },
+    [correctingPrevious, onAction, previousCorrection, previousResult],
+  );
+
   // ─── 键盘快捷键（仅学习界面生效） ────────────────────────────
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (actionLockedRef.current) return;
       const key = e.key;
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (key === 'Tab') {
+        const focusables = focusableElements(overlayRef.current);
+        const origin = e.composedPath()[0];
+        if (!(origin instanceof HTMLElement)) return;
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        if (focusables.length === 0) {
+          e.preventDefault();
+          overlayRef.current?.focus();
+          return;
+        }
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        if (origin === overlayRef.current || !overlayRef.current?.contains(origin)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+          return;
+        }
+        if (origin === last && !e.shiftKey) {
+          e.preventDefault();
+          first.focus();
+        } else if ((origin === first || origin === overlayRef.current) && e.shiftKey) {
+          e.preventDefault();
+          last.focus();
+        }
+        return;
+      }
 
       if (item.kind === 'new-word-presentation') {
         if (isContinuous) {
           // 连续模式新词展示
           if (key === '1') {
+            consumeKeyboardEvent(e);
             fireFinal({ type: 'accept-new-word-and-continue', wordId: item.presentation.word.id });
           } else if (key === '2') {
+            consumeKeyboardEvent(e);
             fireFinal({ type: 'self-report-and-continue', wordId: item.presentation.word.id });
           } else if (key === 'Escape') {
+            consumeKeyboardEvent(e);
             fireFinal({ type: 'exit-learning' });
           }
           return;
         }
         if (key === '1') {
+          consumeKeyboardEvent(e);
           fireFinal({ type: 'accept-new-word', wordId: item.presentation.word.id });
         } else if (key === '2') {
+          consumeKeyboardEvent(e);
           fireFinal({ type: 'self-report', wordId: item.presentation.word.id });
         } else if (key === '3' || key === 'Escape') {
+          consumeKeyboardEvent(e);
           fireFinal({ type: 'skip' });
         }
         return;
       }
 
-      if (key === 'Enter') {
-        e.preventDefault();
-        doSubmit(e.shiftKey);
+      if (key === 'Escape') {
+        consumeKeyboardEvent(e);
+        fireFinal({ type: 'skip' });
         return;
       }
-      if (key === 'Escape') {
-        fireFinal({ type: 'skip' });
+      if (key === 'Enter') {
+        if (isKeyboardControl(e)) return;
+        consumeKeyboardEvent(e);
+        doSubmit(e.shiftKey);
         return;
       }
       if (item.kind === 'spelling-question') return;
@@ -175,22 +281,38 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
       if (key >= '1' && key <= '4') {
         const idx = parseInt(key, 10) - 1;
         if (idx < item.question.options.length) {
+          consumeKeyboardEvent(e);
           selectAnswer(idx);
         }
       }
     };
 
-    document.addEventListener('keydown', handleKey);
-    return () => document.removeEventListener('keydown', handleKey);
+    document.addEventListener('keydown', handleKey, true);
+    return () => document.removeEventListener('keydown', handleKey, true);
   }, [item, isContinuous, fireFinal, doSubmit, selectAnswer]);
 
   // ─── 新词展示 ──────────────────────────────────────────────
   if (item.kind === 'new-word-presentation') {
     const { word } = item.presentation;
     return (
-      <div className="bingeup-overlay" role="dialog" aria-label="单词学习">
+      <div
+        ref={overlayRef}
+        className="bingeup-overlay"
+        role="dialog"
+        aria-label="单词学习"
+        aria-modal="true"
+        tabIndex={-1}
+      >
         <Card className="bingeup-card">
-          {isContinuous && previousResult && <PreviousResultBanner result={previousResult} />}
+          {isContinuous && previousResult && (
+            <PreviousResultBanner
+              result={previousResult}
+              correction={previousCorrection}
+              correcting={correctingPrevious}
+              error={correctionError}
+              onCorrect={correctPrevious}
+            />
+          )}
           <div className="bingeup-new-word">
             {isContinuous && (
               <div className="bingeup-new-word-badge">
@@ -223,6 +345,7 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
               <>
                 <Button
                   type="primary"
+                  aria-keyshortcuts="1"
                   onClick={() =>
                     fireFinal({ type: 'accept-new-word-and-continue', wordId: word.id })
                   }
@@ -231,12 +354,17 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
                   学到了，继续 <KeyHint>1</KeyHint>
                 </Button>
                 <Button
+                  aria-keyshortcuts="2"
                   onClick={() => fireFinal({ type: 'self-report-and-continue', wordId: word.id })}
                   disabled={done}
                 >
                   我认识，换一个 <KeyHint>2</KeyHint>
                 </Button>
-                <Button onClick={() => fireFinal({ type: 'exit-learning' })} disabled={done}>
+                <Button
+                  aria-keyshortcuts="Escape"
+                  onClick={() => fireFinal({ type: 'exit-learning' })}
+                  disabled={done}
+                >
                   结束学习 <KeyHint>Esc</KeyHint>
                 </Button>
               </>
@@ -244,18 +372,24 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
               <>
                 <Button
                   type="primary"
+                  aria-keyshortcuts="1"
                   onClick={() => fireFinal({ type: 'accept-new-word', wordId: word.id })}
                   disabled={done}
                 >
                   学到了 <KeyHint>1</KeyHint>
                 </Button>
                 <Button
+                  aria-keyshortcuts="2"
                   onClick={() => fireFinal({ type: 'self-report', wordId: word.id })}
                   disabled={done}
                 >
                   我认识，换一个 <KeyHint>2</KeyHint>
                 </Button>
-                <Button onClick={() => fireFinal({ type: 'skip' })} disabled={done}>
+                <Button
+                  aria-keyshortcuts="3"
+                  onClick={() => fireFinal({ type: 'skip' })}
+                  disabled={done}
+                >
                   跳过 <KeyHint>3</KeyHint>
                 </Button>
               </>
@@ -286,12 +420,23 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
 
   return (
     <div
+      ref={overlayRef}
       className="bingeup-overlay"
       role="dialog"
       aria-label={item.kind === 'spelling-question' ? '单词拼写' : '单词学习'}
+      aria-modal="true"
+      tabIndex={-1}
     >
       <Card className="bingeup-card">
-        {isContinuous && previousResult && <PreviousResultBanner result={previousResult} />}
+        {isContinuous && previousResult && (
+          <PreviousResultBanner
+            result={previousResult}
+            correction={previousCorrection}
+            correcting={correctingPrevious}
+            error={correctionError}
+            onCorrect={correctPrevious}
+          />
+        )}
         {isContinuous && (
           <div className="bingeup-continuous-badge">
             <Tag size="small">连续学习</Tag>
@@ -431,13 +576,26 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
           role="group"
           aria-label="题目操作"
         >
-          <Button onClick={() => fireFinal({ type: 'skip' })} disabled={done}>
+          <Button
+            aria-keyshortcuts="Escape"
+            onClick={() => fireFinal({ type: 'skip' })}
+            disabled={done}
+          >
             跳过 <KeyHint>Esc</KeyHint>
           </Button>
-          <Button onClick={() => doSubmit(true)} disabled={!canSubmit || done}>
+          <Button
+            aria-keyshortcuts="Shift+Enter"
+            onClick={() => doSubmit(true)}
+            disabled={!canSubmit || done}
+          >
             提交并继续 <KeyHint>Shift + Enter</KeyHint>
           </Button>
-          <Button type="primary" onClick={() => doSubmit()} disabled={!canSubmit || done}>
+          <Button
+            type="primary"
+            aria-keyshortcuts="Enter"
+            onClick={() => doSubmit()}
+            disabled={!canSubmit || done}
+          >
             {isContinuous ? '提交并结束' : '提交'} <KeyHint>Enter</KeyHint>
           </Button>
         </div>
@@ -446,7 +604,19 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
   );
 }
 
-function PreviousResultBanner({ result }: { result: SubmissionResult }): JSX.Element {
+function PreviousResultBanner({
+  result,
+  correction,
+  correcting,
+  error,
+  onCorrect,
+}: {
+  result: SubmissionResult;
+  correction: 'too-easy' | 'too-hard' | null;
+  correcting: boolean;
+  error: string | null;
+  onCorrect: (correction: 'too-easy' | 'too-hard') => void;
+}): JSX.Element {
   const showComparison = !result.isCorrect;
   return (
     <div className="bingeup-previous-result" data-correct={result.isCorrect} role="status">
@@ -468,6 +638,30 @@ function PreviousResultBanner({ result }: { result: SubmissionResult }): JSX.Ele
             <span className="bingeup-previous-result__answer-label">正确答案</span>
             <strong>{result.correctAnswer}</strong>
           </span>
+        </span>
+      )}
+      {result.isCorrect && (
+        <span className="bingeup-previous-result__rating">
+          {correction !== null ? (
+            <span role="status">
+              {correction === 'too-easy' ? '已标记为太简单' : '已标记为太难了'}
+            </span>
+          ) : (
+            <>
+              <span>上一题评分：</span>
+              <Button size="small" disabled={correcting} onClick={() => onCorrect('too-easy')}>
+                太简单
+              </Button>
+              <Button size="small" disabled={correcting} onClick={() => onCorrect('too-hard')}>
+                太难了
+              </Button>
+            </>
+          )}
+          {error !== null && (
+            <span className="bingeup-previous-result__error" role="alert">
+              {error}
+            </span>
+          )}
         </span>
       )}
     </div>

@@ -378,6 +378,47 @@ describe('LearningService — 候选新词展示（Issue #6 验收标准 1）', 
     expect(word.coreMeaningZh).toEqual(['放弃；遗弃']);
     expect(word.exampleSentence).toBe('abandon example.');
   });
+
+  it('专项范围只从包含的词中选择新词', async () => {
+    const { service } = makeService({ random: () => 0 });
+    const item = await service.getNextItem({
+      includedWordIds: new Set(['w-benefit']),
+    });
+
+    expect(presentationOf(item).word.id).toBe('w-benefit');
+  });
+
+  it('专项范围过滤到期复习卡', async () => {
+    const now = 1_000_000;
+    const cards = new FakeCardRepository();
+    await cards.save({
+      id: 'card-abandon',
+      wordId: 'w-abandon',
+      deckId: DECK.id,
+      stage: 'long-term',
+      origin: 'accepted-new',
+      createdAt: now - MS_PER_DAY,
+      updatedAt: now,
+      nextReviewAt: now - 1,
+    });
+    await cards.save({
+      id: 'card-benefit',
+      wordId: 'w-benefit',
+      deckId: DECK.id,
+      stage: 'long-term',
+      origin: 'accepted-new',
+      createdAt: now - MS_PER_DAY,
+      updatedAt: now,
+      nextReviewAt: now - 2,
+    });
+    const { service } = makeService({ cards, now });
+
+    const item = await service.getNextItem({
+      includedWordIds: new Set(['w-benefit']),
+    });
+
+    expect(questionOf(item).wordId).toBe('w-benefit');
+  });
 });
 
 // ─── 验收标准 1/4：“知道了”创建新词并计入每日上限 ───────────────

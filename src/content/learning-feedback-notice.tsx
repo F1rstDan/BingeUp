@@ -5,6 +5,7 @@ import { getIslandShadowStyleBundle, registerIslandFontFaces } from '@/ui/island
 import { LearningFeedback } from '@/ui/overlay/LearningFeedback';
 import { WORD_SUMMARY_CSS } from '@/ui/overlay/word-summary-styles';
 import { SPEECH_CONTROLS_CSS } from '@/ui/speech/speech-controls-styles';
+import { appendContentHost, followFullscreen } from '@/content/ui-surface';
 
 const NOTICE_ID = 'bingeup-learning-feedback-notice';
 
@@ -93,6 +94,10 @@ export const LEARNING_FEEDBACK_CSS = `
   }
   .bingeup-learning-feedback__detail:focus-visible {
     outline: 2px solid var(--animal-primary-color); outline-offset: 2px;
+  }
+  .bingeup-learning-feedback__sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
   }
   .bingeup-learning-feedback__status {
     display: flex; flex: none; align-items: center; justify-content: center;
@@ -256,6 +261,7 @@ export class LearningFeedbackNotice implements LearningFeedbackNoticePort {
       LEARNING_FEEDBACK_CSS;
     shadow.append(style, mount);
     const root = createRoot(mount);
+    const stopFollowingFullscreen = followFullscreen(host);
 
     let disposed = false;
     const dispose = (): void => {
@@ -263,13 +269,14 @@ export class LearningFeedbackNotice implements LearningFeedbackNoticePort {
       disposed = true;
       if (activeNoticeDispose === dispose) activeNoticeDispose = null;
       if (this.dispose === dispose) this.dispose = null;
+      stopFollowingFullscreen();
       root.unmount();
       host.remove();
     };
     this.dispose = dispose;
     activeNoticeDispose = dispose;
 
-    document.documentElement.appendChild(host);
+    appendContentHost(host);
     root.render(
       <LearningFeedback
         result={result}

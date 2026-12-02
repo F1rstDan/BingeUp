@@ -640,6 +640,19 @@ export interface ReviewPerformance {
   accuracy: number;
 }
 
+/** 按题型拆分的全期复习表现。 */
+export interface QuestionTypePerformance extends ReviewPerformance {
+  questionType: QuestionType;
+}
+
+/** 按单词聚合的历史错题摘要。 */
+export interface WordErrorSummary {
+  wordId: string;
+  wrongCount: number;
+  lastWrongAt?: number;
+  lastWrongAnswer?: string;
+}
+
 export interface DailyMetricPoint {
   dayStart: number;
   naturalCompletedQuestions: number;
@@ -688,6 +701,12 @@ export interface LearningStats {
   cardStatus: CardStatusStats;
   /** 待复习词数（nextReviewAt <= now 的学习卡数）。 */
   dueReviewCount: number;
+  /** 未来到期分布：今天（含逾期）、明天、未来 7 天。 */
+  dueForecast: {
+    today: number;
+    tomorrow: number;
+    next7Days: number;
+  };
   /** 延迟复习正确率（长期复习词的复习日志正确率，0-1）。 */
   delayedReviewAccuracy: number;
   longTermReview: {
@@ -699,6 +718,10 @@ export interface LearningStats {
   defaultSites: DefaultSiteMetric[];
   /** 周对比。 */
   weekComparison: WeekComparison;
+  /** 按题型拆分的全期表现。 */
+  questionTypePerformance: QuestionTypePerformance[];
+  /** 历史上答错次数最多的单词。 */
+  weakWords: WordErrorSummary[];
 }
 
 /** 存档读取诊断中的记录数量。 */

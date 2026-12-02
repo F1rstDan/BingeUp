@@ -10,6 +10,8 @@ interface DelegateOverrides {
   isLive?: boolean;
   duration?: number;
   hasVideo?: boolean;
+  paused?: boolean;
+  ended?: boolean;
 }
 
 function makeHarness(overrides: DelegateOverrides = {}) {
@@ -26,6 +28,16 @@ function makeHarness(overrides: DelegateOverrides = {}) {
   const video = document.createElement('video');
   Object.defineProperty(video, 'duration', {
     value: overrides.duration ?? 60 * 60,
+    configurable: true,
+  });
+  let paused = overrides.paused ?? false;
+  let ended = overrides.ended ?? false;
+  Object.defineProperty(video, 'paused', {
+    get: () => paused,
+    configurable: true,
+  });
+  Object.defineProperty(video, 'ended', {
+    get: () => ended,
     configurable: true,
   });
 
@@ -107,6 +119,12 @@ function makeHarness(overrides: DelegateOverrides = {}) {
     setHidden(value: boolean) {
       hidden = value;
       visibilityHandlers.forEach((h) => h());
+    },
+    setPaused(value: boolean) {
+      paused = value;
+    },
+    setEnded(value: boolean) {
+      ended = value;
     },
     now() {
       return now;
@@ -321,6 +339,53 @@ describe('TimedLearningAdapter — 长视频定时学习（Issue #24）', () => 
       await harness.tick();
 
       expect(events).toHaveLength(1);
+    });
+
+    it('视频暂停时不累计定时学习时间', async () => {
+      const harness = makeHarness({ paused: true });
+      const events: VideoChangeEvent[] = [];
+      harness.adapter.observePageChanges((event) => events.push(event));
+      harness.emitBase();
+      harness.enable(10);
+      harness.advance(10 * 60_000);
+
+      await harness.tick();
+
+      expect(events).toHaveLength(1);
+    });
+
+    it('视频结束后不产生定时触发点', async () => {
+      const harness = makeHarness({ ended: true });
+      const events: VideoChangeEvent[] = [];
+      harness.adapter.observePageChanges((event) => events.push(event));
+      harness.emitBase();
+      harness.enable(10);
+      harness.advance(10 * 60_000);
+
+      await harness.tick();
+
+      expect(events).toHaveLength(1);
+    });
+
+    it('暂停后恢复播放需要重新等待完整间隔', async () => {
+      const harness = makeHarness({ paused: true });
+      const events: VideoChangeEvent[] = [];
+      harness.adapter.observePageChanges((event) => events.push(event));
+      harness.emitBase();
+      harness.enable(10);
+
+      harness.advance(10 * 60_000);
+      await harness.tick();
+      expect(events).toHaveLength(1);
+
+      harness.setPaused(false);
+      harness.advance(9 * 60_000);
+      await harness.tick();
+      expect(events).toHaveLength(1);
+
+      harness.advance(60_000);
+      await harness.tick();
+      expect(events).toHaveLength(2);
     });
   });
 

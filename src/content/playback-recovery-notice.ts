@@ -1,4 +1,5 @@
 import { getIslandShadowStyleBundle, registerIslandFontFaces } from '@/ui/island/shadow-styles';
+import { appendContentHost, followFullscreen } from '@/content/ui-surface';
 
 /**
  * 播放恢复失败提示（M6a，工单 #45）。
@@ -77,6 +78,7 @@ function showShadowNotice(hostId: string, text: string): void {
   notice.setAttribute('role', 'status');
   notice.textContent = text;
   shadow.appendChild(notice);
+  const stopFollowingFullscreen = followFullscreen(host);
 
   let disposed = false;
   const dispose = (): void => {
@@ -84,12 +86,13 @@ function showShadowNotice(hostId: string, text: string): void {
     disposed = true;
     window.clearTimeout(timer);
     if (activeNoticeDispose === dispose) activeNoticeDispose = null;
+    stopFollowingFullscreen();
     host.remove();
   };
   const timer = window.setTimeout(dispose, NOTICE_DURATION_MS);
   activeNoticeDispose = dispose;
 
-  document.documentElement.appendChild(host);
+  appendContentHost(host);
 }
 
 export function showPlaybackRecoveryNotice(): void {

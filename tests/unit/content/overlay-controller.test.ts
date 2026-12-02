@@ -89,6 +89,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, 'fullscreenElement');
   document.getElementById('bingeup-overlay-host')?.remove();
 });
 
@@ -189,6 +190,52 @@ describe('OverlayController — 视频区域布局', () => {
     expect(host?.style.height).toBe(`${document.documentElement.clientHeight}px`);
 
     controller.close();
+  });
+
+  it('全屏切换时把遮罩迁入全屏容器且不触发恢复', () => {
+    const fullscreen = document.createElement('div');
+    document.body.appendChild(fullscreen);
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      value: fullscreen,
+    });
+
+    const actions: OverlayAction[] = [];
+    const controller = new OverlayController();
+    controller.onAction((action) => actions.push(action));
+    controller.open(ITEM, document.body, 'full-page');
+
+    const host = document.getElementById('bingeup-overlay-host');
+    expect(host?.parentElement).toBe(fullscreen);
+
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      value: null,
+    });
+    document.dispatchEvent(new Event('fullscreenchange'));
+
+    expect(host?.parentElement).toBe(document.documentElement);
+    expect(actions.filter((action) => action.type === 'recover')).toEqual([]);
+    controller.close();
+  });
+
+  it('关闭遮罩后把焦点归还给打开前的元素', async () => {
+    const trigger = document.createElement('button');
+    trigger.textContent = '开始学习';
+    document.body.appendChild(trigger);
+    trigger.focus();
+    expect(trigger).toHaveFocus();
+
+    const controller = new OverlayController();
+    controller.open(ITEM, document.body, 'full-page');
+    const host = document.getElementById('bingeup-overlay-host');
+    await waitFor(() => {
+      expect(host?.shadowRoot?.activeElement).toHaveAttribute('role', 'dialog');
+    });
+
+    controller.close();
+    expect(trigger).toHaveFocus();
+    trigger.remove();
   });
 });
 

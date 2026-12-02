@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Button, Card, Progress, Tabs, Tag, Title, type TagColor } from 'animal-island-ui';
-import type { LearningStats } from '@/types';
+import type { LearningStats, QuestionType } from '@/types';
 import { StatsService } from '@/stats/stats-service';
+import { loadDictionaryWordLabels } from '@/dictionary/word-labels';
 import { CardRepository } from '@/storage/repositories/card-repository';
 import { ReviewLogRepository } from '@/storage/repositories/review-log-repository';
 import { SessionLogRepository } from '@/storage/repositories/session-log-repository';
@@ -29,16 +30,42 @@ function performancePct(completed: number, accuracy: number): string {
   return completed === 0 ? '—' : pct(accuracy);
 }
 
-function formatDay(dayStart: number): string {
-  return new Date(dayStart).toLocaleDateString('zh-CN', {
+function formatDay(dayStart: number, isToday = false): string {
+  const date = new Date(dayStart).toLocaleDateString('zh-CN', {
     month: 'short',
     day: 'numeric',
     weekday: 'short',
   });
+  return isToday ? `${date} · 今天` : date;
 }
 
-export function StatsApp(): JSX.Element {
+const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
+  'en-to-zh': '英选中',
+  'zh-to-en': '中选英',
+  'context-choice': '语境选择',
+  spelling: '拼写',
+};
+
+function formatChartDay(dayStart: number, isToday: boolean): string {
+  if (isToday) return '今';
+  return `${new Date(dayStart).getDate()}`;
+}
+
+function openWrongWords(): void {
+  void chrome.tabs.create({
+    url: chrome.runtime.getURL('/dictionary.html?progress=wrong'),
+  });
+}
+
+export interface StatsAppProps {
+  loadWordLabels?: (wordIds: readonly string[]) => Promise<Record<string, string>>;
+}
+
+export function StatsApp({
+  loadWordLabels = loadDictionaryWordLabels,
+}: StatsAppProps = {}): JSX.Element {
   const [stats, setStats] = useState<LearningStats | null>(null);
+  const [weakWordLabels, setWeakWordLabels] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
@@ -65,6 +92,16 @@ export function StatsApp(): JSX.Element {
           Object.fromEntries(sites.map(({ hostname, settings }) => [hostname, settings.enabled])),
         );
         if (!cancelled) setStats(result);
+        if (result.weakWords.length > 0) {
+          try {
+            const labels = await loadWordLabels(result.weakWords.map((word) => word.wordId));
+            if (!cancelled) setWeakWordLabels(labels);
+          } catch {
+            if (!cancelled) setWeakWordLabels({});
+          }
+        } else if (!cancelled) {
+          setWeakWordLabels({});
+        }
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
       }
@@ -72,7 +109,7 @@ export function StatsApp(): JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [loadAttempt]);
+  }, [loadAttempt, loadWordLabels]);
 
   if (error !== null) {
     return (
@@ -160,11 +197,25 @@ export function StatsApp(): JSX.Element {
     { key: 'long-term', label: '长期复习', color: 'app-green', count: stats.cardStatus.longTerm },
     {
       key: 'self-reported',
-      label: '自报已知',
+      label: '自报认识',
       color: 'app-yellow',
       count: stats.cardStatus.selfReported,
     },
   ];
+  const trendCompleted = stats.last7Days.reduce(
+    (total, day) => total + day.naturalCompletedQuestions + day.continuousQuestions,
+    0,
+  );
+  const trendActiveDays = stats.last7Days.filter(
+    (day) =>
+      day.naturalCompletedQuestions > 0 ||
+      day.continuousQuestions > 0 ||
+      day.longTermReview.completed > 0,
+  ).length;
+  const trendMax = Math.max(
+    1,
+    ...stats.last7Days.map((day) => day.naturalCompletedQuestions + day.continuousQuestions),
+  );
 
   const tabsItems = [
     {
@@ -182,6 +233,23 @@ export function StatsApp(): JSX.Element {
                 </Card>
               ))}
             </div>
+          </IslandSection>
+
+          <IslandSection title="复习到期分布">
+            <Card className="bingeup-stats-detail">
+              <div className="bingeup-stats-row">
+                <span className="bingeup-stats-row-label">今天（含逾期）</span>
+                <span className="bingeup-stats-row-value">{stats.dueForecast.today}</span>
+              </div>
+              <div className="bingeup-stats-row">
+                <span className="bingeup-stats-row-label">明天</span>
+                <span className="bingeup-stats-row-value">{stats.dueForecast.tomorrow}</span>
+              </div>
+              <div className="bingeup-stats-row">
+                <span className="bingeup-stats-row-label">未来 7 天（含今天）</span>
+                <span className="bingeup-stats-row-value">{stats.dueForecast.next7Days}</span>
+              </div>
+            </Card>
           </IslandSection>
 
           {/* AC1：今日统计明细 */}
@@ -232,9 +300,35 @@ export function StatsApp(): JSX.Element {
         <div className="bingeup-stats-panel">
           <IslandSection title="近 7 日趋势">
             <Card className="bingeup-stats-detail">
-              {stats.last7Days.map((day) => (
+              <div className="bingeup-stats-chart" aria-hidden="true">
+                {stats.last7Days.map((day, index) => {
+                  const completed = day.naturalCompletedQuestions + day.continuousQuestions;
+                  const height = completed === 0 ? 0 : Math.max(8, (completed / trendMax) * 100);
+                  return (
+                    <div className="bingeup-stats-chart-col" key={day.dayStart}>
+                      <span className="bingeup-stats-chart-value">{completed}</span>
+                      <span className="bingeup-stats-chart-track">
+                        <span
+                          className="bingeup-stats-chart-bar"
+                          data-today={index === stats.last7Days.length - 1}
+                          style={{ height: `${height}%` }}
+                        />
+                      </span>
+                      <span className="bingeup-stats-chart-day">
+                        {formatChartDay(day.dayStart, index === stats.last7Days.length - 1)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="bingeup-stats-trend-summary">
+                完成 {trendCompleted} 道题，{trendActiveDays} 天有答题记录。
+              </p>
+              {stats.last7Days.map((day, index) => (
                 <div className="bingeup-stats-row" key={day.dayStart}>
-                  <span className="bingeup-stats-row-label">{formatDay(day.dayStart)}</span>
+                  <span className="bingeup-stats-row-label">
+                    {formatDay(day.dayStart, index === stats.last7Days.length - 1)}
+                  </span>
                   <span className="bingeup-stats-row-value">
                     自然 {day.naturalCompletedQuestions} · 跳过 {pct(day.naturalSkipRate)} · 暂停{' '}
                     {day.activePauseCount} · 连续 {day.continuousSessions}/{day.continuousQuestions}{' '}
@@ -302,6 +396,55 @@ export function StatsApp(): JSX.Element {
                 />
               </div>
             </Card>
+          </IslandSection>
+
+          <IslandSection title="题型表现">
+            <Card className="bingeup-stats-detail">
+              {stats.questionTypePerformance.map((row) => (
+                <div className="bingeup-stats-type-row" key={row.questionType}>
+                  <span className="bingeup-stats-type-label">
+                    {QUESTION_TYPE_LABELS[row.questionType]}
+                  </span>
+                  <Progress
+                    className="bingeup-stats-type-bar"
+                    size="small"
+                    percent={row.completed === 0 ? 0 : row.accuracy * 100}
+                    infoFormat={() =>
+                      row.completed === 0
+                        ? '暂无样本'
+                        : `${row.correct}/${row.completed} · ${pct(row.accuracy)}`
+                    }
+                    aria-label={`${QUESTION_TYPE_LABELS[row.questionType]}正确率`}
+                  />
+                </div>
+              ))}
+            </Card>
+          </IslandSection>
+
+          <IslandSection title="最常错的词">
+            {stats.weakWords.length === 0 ? (
+              <Card type="dashed" className="bingeup-stats-empty">
+                <p className="bingeup-stats-row-label">还没有错题记录</p>
+              </Card>
+            ) : (
+              <Card className="bingeup-stats-detail">
+                {stats.weakWords.slice(0, 5).map((word, index) => (
+                  <div className="bingeup-stats-row" key={word.wordId}>
+                    <span className="bingeup-stats-row-label">
+                      {index + 1}. {weakWordLabels[word.wordId] ?? word.wordId}
+                    </span>
+                    <Tag size="small" color="app-red">
+                      累计错 {word.wrongCount} 次
+                    </Tag>
+                  </div>
+                ))}
+                <div className="bingeup-stats-weak-actions">
+                  <Button type="text" size="small" onClick={openWrongWords}>
+                    在词库查看全部错词
+                  </Button>
+                </div>
+              </Card>
+            )}
           </IslandSection>
         </div>
       ),

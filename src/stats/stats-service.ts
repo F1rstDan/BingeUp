@@ -8,8 +8,10 @@ import type {
   TodayStats,
   WeekComparison,
   ReviewPerformance,
+  QuestionType,
 } from '@/types';
 import type { PopupLearningStats } from '@/messaging/messages';
+import { summarizeWordErrors } from '@/learning/word-error-summary';
 
 /**
  * 本地学习统计服务（Issue #12）。
@@ -30,6 +32,12 @@ export interface StatsServiceDeps {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const PAUSE_GRACE_MS = 5 * 60 * 1000;
+const QUESTION_TYPE_ORDER: readonly QuestionType[] = [
+  'en-to-zh',
+  'zh-to-en',
+  'context-choice',
+  'spelling',
+];
 
 /**
  * 计算本地自然日的起始时间戳（00:00:00.000）。
@@ -103,6 +111,7 @@ export class StatsService {
       weekLearningDays: this.computeWeekLearningDays(logs, sessions, thisWeekStart, now),
       cardStatus: this.computeCardStatus(cards),
       dueReviewCount: this.computeDueReviewCount(cards, now),
+      dueForecast: this.computeDueForecast(cards, now),
       delayedReviewAccuracy: longTermAllTime.accuracy,
       longTermReview: {
         today: this.computeReviewPerformance(
@@ -118,6 +127,11 @@ export class StatsService {
         this.computeSiteMetric(hostname, behaviorEvents, siteStates[hostname] ?? false, now),
       ),
       weekComparison: this.computeWeekComparison(logs, thisWeekStart, lastWeekStart, now),
+      questionTypePerformance: QUESTION_TYPE_ORDER.map((questionType) => ({
+        questionType,
+        ...this.computeReviewPerformance(logs.filter((log) => log.questionType === questionType)),
+      })),
+      weakWords: summarizeWordErrors(logs).slice(0, 10),
     };
   }
 
@@ -350,6 +364,28 @@ export class StatsService {
   private computeDueReviewCount(cards: CardRecord[], now: number): number {
     return cards.filter((card) => card.nextReviewAt !== undefined && card.nextReviewAt <= now)
       .length;
+  }
+
+  /** 按自然日汇总未来到期量；今天包含已经逾期的学习卡。 */
+  private computeDueForecast(
+    cards: CardRecord[],
+    now: number,
+  ): { today: number; tomorrow: number; next7Days: number } {
+    const todayStart = startOfLocalDay(now);
+    const tomorrowStart = shiftLocalDay(todayStart, 1);
+    const dayAfterTomorrowStart = shiftLocalDay(todayStart, 2);
+    const sevenDaysEnd = shiftLocalDay(todayStart, 7);
+    let today = 0;
+    let tomorrow = 0;
+    let next7Days = 0;
+    for (const card of cards) {
+      const nextReviewAt = card.nextReviewAt;
+      if (nextReviewAt === undefined) continue;
+      if (nextReviewAt < tomorrowStart) today += 1;
+      if (nextReviewAt >= tomorrowStart && nextReviewAt < dayAfterTomorrowStart) tomorrow += 1;
+      if (nextReviewAt < sevenDaysEnd) next7Days += 1;
+    }
+    return { today, tomorrow, next7Days };
   }
 
   /** 周对比（AC2）：本周与上周的完成题数和正确率。 */

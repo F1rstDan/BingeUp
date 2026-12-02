@@ -103,6 +103,50 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
     });
   });
 
+  it('存档隔离时显示告警并可打开设置页', async () => {
+    const stub = installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
+    getPopupData.mockResolvedValue({
+      site: {
+        hostname: 'www.bilibili.com',
+        enabled: true,
+        mode: 'full-adaptation',
+        firstQuestionPending: false,
+      },
+      onboardingCompleted: true,
+      globalPausedUntil: 0,
+      storageStatus: 'isolated',
+      dailyNewWordLimit: 5,
+    });
+
+    render(<PopupApp />);
+
+    const alert = await screen.findByRole('alert', { name: '存档隔离' });
+    expect(alert).toHaveTextContent('学习记录处于隔离状态，新的学习答案不会保存');
+    fireEvent.click(within(alert).getByRole('button', { name: '打开设置' }));
+    expect(stub.runtime.openOptionsPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('存档正常时不显示隔离告警', async () => {
+    installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
+    getPopupData.mockResolvedValue({
+      site: {
+        hostname: 'www.bilibili.com',
+        enabled: true,
+        mode: 'full-adaptation',
+        firstQuestionPending: false,
+      },
+      onboardingCompleted: true,
+      globalPausedUntil: 0,
+      storageStatus: 'ok',
+      dailyNewWordLimit: 5,
+    });
+
+    render(<PopupApp />);
+
+    expect(await screen.findByText('www.bilibili.com')).toBeInTheDocument();
+    expect(screen.queryByRole('alert', { name: '存档隔离' })).not.toBeInTheDocument();
+  });
+
   it('加载失败后可以直接重试', async () => {
     installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
     getPopupData.mockRejectedValueOnce(new Error('临时读取失败')).mockResolvedValueOnce({
@@ -306,6 +350,38 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
     expect(screen.getByText('需权限')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '开始学习' })).toBeDisabled();
     expect(screen.getByText('开发工具')).toBeInTheDocument();
+  });
+
+  it('缺少主机权限时可以直接授予权限并提示刷新', async () => {
+    const stub = installChromeStub({ url: 'https://example.com/', id: 1 }, false);
+    let granted = false;
+    stub.permissions.contains.mockImplementation(async () => granted);
+    stub.permissions.request.mockImplementation(async () => {
+      granted = true;
+      return true;
+    });
+    getPopupData.mockResolvedValue({
+      site: {
+        hostname: 'example.com',
+        enabled: true,
+        mode: 'basic-web',
+        firstQuestionPending: false,
+      },
+      onboardingCompleted: true,
+      globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
+    });
+
+    render(<PopupApp />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '授予权限' }));
+
+    await waitFor(() => {
+      expect(stub.permissions.request).toHaveBeenCalledWith({
+        origins: ['https://example.com/*'],
+      });
+      expect(screen.getByText('已授予访问权限，请刷新当前页面后开始学习。')).toBeInTheDocument();
+    });
   });
 
   it('HTTP 页面即使 hostname 已启用也禁用开始学习并说明不支持', async () => {
@@ -943,6 +1019,28 @@ describe('PopupApp — 标题栏固定入口（工单 #39）', () => {
     fireEvent.click(screen.getByRole('button', { name: '浏览词库' }));
     expect(stub.tabs.create).toHaveBeenCalledWith({
       url: 'chrome-extension://test-id/dictionary.html',
+    });
+  });
+
+  it('点击“独立学习”打开独立学习页', async () => {
+    const stub = installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
+    getPopupData.mockResolvedValue({
+      site: {
+        hostname: 'www.bilibili.com',
+        enabled: true,
+        mode: 'full-adaptation',
+        firstQuestionPending: false,
+      },
+      onboardingCompleted: true,
+      globalPausedUntil: 0,
+      dailyNewWordLimit: 5,
+    });
+
+    render(<PopupApp />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '打开独立学习页' }));
+    expect(stub.tabs.create).toHaveBeenCalledWith({
+      url: 'chrome-extension://test-id/study.html',
     });
   });
 });

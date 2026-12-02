@@ -83,6 +83,11 @@ export function LearningFeedback({
   const actionsLocked = continuing || markingTooEasy || markingTooHard;
   const { explanation } = result;
   const hasSubmittedAnswer = !result.isCorrect && Boolean(result.submittedAnswer);
+  const liveSummary = [
+    result.isCorrect ? '答对了。' : '答错了。正确答案：',
+    `${explanation.word}，${explanation.meanings.join('；')}。`,
+    hasSubmittedAnswer ? `你的答案：${result.submittedAnswer}。` : '',
+  ].join('');
   const hasRatingActions = canMarkTooEasy || canMarkTooHard || tooEasySaved || tooHardSaved;
   const hasFlowActions = onContinue !== undefined;
   const hasActions = hasRatingActions || hasFlowActions;
@@ -332,17 +337,23 @@ export function LearningFeedback({
               onClick={dismiss}
             />
           </span>
-          <div role="status" aria-live="polite" aria-atomic="true">
-            <span className="bingeup-learning-feedback__status" data-correct={result.isCorrect}>
-              <span
-                className="bingeup-learning-feedback__status-icon"
-                data-correct={result.isCorrect}
-              >
-                <HugeIcon icon={result.isCorrect ? CheckmarkBadge03Icon : BadgeXIcon} size={22} />
-              </span>
-              <span>{result.isCorrect ? '答对了' : '答错了'}</span>
+          <span
+            className="bingeup-learning-feedback__sr-only"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            {liveSummary}
+          </span>
+          <span className="bingeup-learning-feedback__status" data-correct={result.isCorrect}>
+            <span
+              className="bingeup-learning-feedback__status-icon"
+              data-correct={result.isCorrect}
+            >
+              <HugeIcon icon={result.isCorrect ? CheckmarkBadge03Icon : BadgeXIcon} size={22} />
             </span>
-          </div>
+            <span>{result.isCorrect ? '答对了' : '答错了'}</span>
+          </span>
           <div
             className="bingeup-learning-feedback__content"
             id={detailPanelId}

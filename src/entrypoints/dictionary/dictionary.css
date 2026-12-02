@@ -45,7 +45,7 @@ body {
 
 .bingeup-dictionary-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(150px, 200px);
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 200px) minmax(140px, 180px);
   align-items: center;
   gap: var(--island-space-md);
 }
@@ -68,6 +68,63 @@ body {
   font-size: 13px;
 }
 
+.bingeup-dictionary-progress-warning {
+  margin: 0;
+  color: var(--island-warning-color);
+  font-size: 13px;
+}
+
+.bingeup-dictionary-detail-progress {
+  display: grid;
+  gap: var(--island-space-sm);
+  padding-bottom: var(--island-space-md);
+  border-bottom: 1px dashed var(--island-border-color-light);
+}
+
+.bingeup-dictionary-detail-progress p {
+  margin: 0;
+  color: var(--island-text-color-secondary);
+}
+
+.bingeup-dictionary-detail-progress-row {
+  display: flex;
+  justify-content: center;
+}
+
+.bingeup-dictionary-detail-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.bingeup-dictionary-detail-facts > div {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  gap: var(--island-space-sm);
+}
+
+.bingeup-dictionary-detail-facts dt {
+  color: var(--island-text-color-secondary);
+}
+
+.bingeup-dictionary-detail-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.bingeup-dictionary-study-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--island-space-sm);
+  padding: var(--island-space-sm) var(--island-space-md);
+  border: 1px dashed var(--island-border-color-light);
+  border-radius: var(--island-radius-sm);
+  color: var(--island-text-color-secondary);
+}
+
 .bingeup-dictionary-results {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -83,10 +140,26 @@ body {
 
 .bingeup-dictionary-word-head {
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--island-space-sm);
+  min-width: 0;
+}
+
+.bingeup-dictionary-word-title {
+  display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--island-space-xs) var(--island-space-sm);
   min-width: 0;
+}
+
+.bingeup-dictionary-word-status {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
 }
 
 .bingeup-dictionary-word-head h2 {
@@ -165,6 +238,14 @@ body {
   .bingeup-dictionary-toolbar,
   .bingeup-dictionary-results {
     grid-template-columns: 1fr;
+  }
+
+  .bingeup-dictionary-word-head {
+    flex-direction: column;
+  }
+
+  .bingeup-dictionary-word-status {
+    justify-content: flex-start;
   }
 }
 
