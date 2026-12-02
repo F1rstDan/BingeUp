@@ -109,6 +109,22 @@ function PopupHeader(): JSX.Element {
   );
 }
 
+function StorageIsolationNotice(): JSX.Element {
+  return (
+    <section role="alert" aria-label="存档隔离">
+      <Card className="bingeup-notice">
+        <strong className="bingeup-state-title">存档隔离</strong>
+        <p className="bingeup-notice-text">
+          学习记录处于隔离状态，新的学习答案不会保存。请先到设置页核对并导出数据。
+        </p>
+        <Button type="text" size="small" onClick={() => void chrome.runtime.openOptionsPage()}>
+          打开设置
+        </Button>
+      </Card>
+    </section>
+  );
+}
+
 function popupSiteStatusTone(state: PopupDisplayState): PopupSiteStatusTone {
   if (state.globallyPaused) return 'paused';
   if (state.enabled) return 'ready';
@@ -246,6 +262,7 @@ export function PopupApp(): JSX.Element {
   const [ctx, setCtx] = useState<PopupContext | null>(null);
   const [stats, setStats] = useState<PopupLearningStats | undefined>(undefined);
   const [dailyNewWordLimit, setDailyNewWordLimit] = useState<number | null>(null);
+  const [storageStatus, setStorageStatus] = useState<'ok' | 'isolated'>('ok');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -277,6 +294,7 @@ export function PopupApp(): JSX.Element {
       setCtx({ hostname, url: tab.url, tabId: tab.id ?? null });
       setStats(data.stats);
       setDailyNewWordLimit(data.dailyNewWordLimit);
+      setStorageStatus(data.storageStatus ?? 'ok');
       setError(null);
     } catch (e) {
       setError(`加载失败：${e instanceof Error ? e.message : String(e)}`);
@@ -337,6 +355,7 @@ export function PopupApp(): JSX.Element {
       ctx={ctx}
       stats={stats}
       dailyNewWordLimit={dailyNewWordLimit}
+      storageStatus={storageStatus}
       notice={notice}
       onReload={load}
       onPauseStateChange={updatePauseState}
@@ -350,6 +369,7 @@ interface PopupViewProps {
   ctx: PopupContext;
   stats: PopupLearningStats | undefined;
   dailyNewWordLimit: number;
+  storageStatus: 'ok' | 'isolated';
   notice: string | null;
   onReload: () => Promise<void>;
   onPauseStateChange: (globalPausedUntil: number) => void;
@@ -361,6 +381,7 @@ function PopupView({
   ctx,
   stats,
   dailyNewWordLimit,
+  storageStatus,
   notice,
   onReload,
   onPauseStateChange,
@@ -391,11 +412,14 @@ function PopupView({
     return () => window.clearInterval(timer);
   }, [onReload, pauseMode, state.globalPausedUntil]);
 
+  const isolationNotice = storageStatus === 'isolated' ? <StorageIsolationNotice /> : null;
+
   // AC5：受保护页面
   if (state.isProtectedPage) {
     return (
       <IslandPage className="bingeup-popup">
         <PopupHeader />
+        {isolationNotice}
         <Card className="bingeup-state-card">
           <strong className="bingeup-state-title">当前页面不可用</strong>
           <p className="bingeup-hint">
@@ -419,6 +443,7 @@ function PopupView({
     return (
       <IslandPage className="bingeup-popup">
         <PopupHeader />
+        {isolationNotice}
         <PopupSiteStatusCard
           tone="warning"
           hostname={state.hostname}
@@ -495,6 +520,7 @@ function PopupView({
   return (
     <IslandPage className="bingeup-popup">
       <PopupHeader />
+      {isolationNotice}
 
       {/* AC3：当前网站状态 */}
       <PopupSiteStatusCard

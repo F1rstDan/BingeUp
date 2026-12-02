@@ -103,6 +103,50 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
     });
   });
 
+  it('存档隔离时显示告警并可打开设置页', async () => {
+    const stub = installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
+    getPopupData.mockResolvedValue({
+      site: {
+        hostname: 'www.bilibili.com',
+        enabled: true,
+        mode: 'full-adaptation',
+        firstQuestionPending: false,
+      },
+      onboardingCompleted: true,
+      globalPausedUntil: 0,
+      storageStatus: 'isolated',
+      dailyNewWordLimit: 5,
+    });
+
+    render(<PopupApp />);
+
+    const alert = await screen.findByRole('alert', { name: '存档隔离' });
+    expect(alert).toHaveTextContent('学习记录处于隔离状态，新的学习答案不会保存');
+    fireEvent.click(within(alert).getByRole('button', { name: '打开设置' }));
+    expect(stub.runtime.openOptionsPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('存档正常时不显示隔离告警', async () => {
+    installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
+    getPopupData.mockResolvedValue({
+      site: {
+        hostname: 'www.bilibili.com',
+        enabled: true,
+        mode: 'full-adaptation',
+        firstQuestionPending: false,
+      },
+      onboardingCompleted: true,
+      globalPausedUntil: 0,
+      storageStatus: 'ok',
+      dailyNewWordLimit: 5,
+    });
+
+    render(<PopupApp />);
+
+    expect(await screen.findByText('www.bilibili.com')).toBeInTheDocument();
+    expect(screen.queryByRole('alert', { name: '存档隔离' })).not.toBeInTheDocument();
+  });
+
   it('加载失败后可以直接重试', async () => {
     installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
     getPopupData.mockRejectedValueOnce(new Error('临时读取失败')).mockResolvedValueOnce({
