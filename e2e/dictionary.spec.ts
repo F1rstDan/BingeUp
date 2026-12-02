@@ -55,6 +55,13 @@ test.describe('内置词库', () => {
     await expect(page.getByRole('heading', { name: 'abandon' })).toBeVisible();
     await expect(page.getByText('短期学习')).toBeVisible();
 
+    await page.getByRole('button', { name: '查看 abandon 的详情' }).click();
+    const dialog = page.getByRole('dialog');
+    const progress = dialog.getByRole('region', { name: '个人学习状态' });
+    await expect(progress).toBeVisible();
+    await expect(progress).toContainText('短期学习');
+    await dialog.getByRole('button', { name: '关闭' }).click();
+
     await page.getByRole('combobox', { name: '筛选学习状态' }).click();
     await page.getByRole('option', { name: /^已学习/ }).click();
     await expect(page.getByText('找到 1 个词条')).toBeVisible();

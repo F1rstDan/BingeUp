@@ -50,6 +50,25 @@ test.describe('设置页', () => {
     await page.close();
   });
 
+  test('未保存提示在修改后出现，保存后消失', async ({ context, extensionId }) => {
+    const page = await context.newPage();
+    await page.goto(pageUrl(extensionId, 'options.html'));
+
+    const saveButton = page.getByRole('button', { name: '保存设置' });
+    await expect(saveButton).toBeDisabled();
+
+    await page.getByRole('spinbutton', { name: '每日新词上限' }).fill('7');
+    await expect(page.getByText('有未保存的修改')).toBeVisible();
+    await expect(saveButton).toBeEnabled();
+
+    await saveButton.click();
+    await expect(page.getByText('设置已保存')).toBeVisible();
+    await expect(page.getByText('有未保存的修改')).toHaveCount(0);
+    await expect(saveButton).toBeDisabled();
+
+    await page.close();
+  });
+
   test('键盘可在分区之间切换（原版 Tabs）', async ({ context, extensionId }) => {
     const page = await context.newPage();
     await page.goto(pageUrl(extensionId, 'options.html'));

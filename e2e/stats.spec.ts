@@ -13,6 +13,9 @@ test.describe('统计页', () => {
 
     await page.goto(pageUrl(extensionId, 'stats.html'));
     await expect(page.getByRole('heading', { name: '学习统计', level: 1 })).toBeVisible();
+    const dueForecast = page.getByRole('region', { name: '复习到期分布' });
+    await expect(dueForecast).toContainText('今天（含逾期）');
+    await expect(dueForecast).toContainText('未来 7 天（含今天）');
     expect(errors).toEqual([]);
 
     await page.close();
