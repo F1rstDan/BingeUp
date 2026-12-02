@@ -31,7 +31,9 @@ test.describe('统计页', () => {
 
     const trend = page.getByRole('region', { name: '近 7 日趋势' });
     await expect(trend).toBeVisible();
-    await expect(trend.locator('.bingeup-stats-chart-col')).toHaveCount(7);
+    await expect(
+      trend.getByRole('figure', { name: '近 7 日完成题数趋势' }).locator('[data-chart-mark]'),
+    ).toHaveCount(7);
 
     const types = page.getByRole('region', { name: '题型表现' });
     await expect(types).toContainText('英选中');

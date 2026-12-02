@@ -39,6 +39,8 @@ export interface IslandFontFaceDescriptor {
   display: string;
   /** FontFace 构造器可用的 src 值，如 url("chrome-extension://...") format("woff2")。 */
   source: string;
+  /** 来自 @font-face 的 unicode-range 描述符；按子集按需加载字体。 */
+  unicodeRange?: string;
 }
 
 export interface IslandShadowStyleBundle {
@@ -314,12 +316,14 @@ export function collectIslandFontFaces(
       const family = declarations.get('font-family');
       const src = declarations.get('src');
       if (family !== undefined && src !== undefined) {
+        const unicodeRange = declarations.get('unicode-range');
         faces.push({
           family: family.replace(/^["']|["']$/g, ''),
           style: declarations.get('font-style') ?? 'normal',
           weight: declarations.get('font-weight') ?? 'normal',
           display: declarations.get('font-display') ?? 'auto',
           source: rewriteAssetUrls(src, toExtensionUrl),
+          ...(unicodeRange ? { unicodeRange } : {}),
         });
       }
     }
@@ -427,14 +431,14 @@ export function registerIslandFontFaces(fontFaces: readonly IslandFontFaceDescri
   registeredDocuments.add(document);
   for (const face of fontFaces) {
     try {
-      document.fonts.add(
-        new FontFace(face.family, face.source, {
-          style: face.style,
-          weight: face.weight,
-          // 描述来自对已知库 CSS 的受控解析，取值受 FontDisplay 约束。
-          display: face.display as FontDisplay,
-        }),
-      );
+      const descriptors: FontFaceDescriptors = {
+        style: face.style,
+        weight: face.weight,
+        // 描述来自对已知库 CSS 的受控解析，取值受 FontDisplay 约束。
+        display: face.display as FontDisplay,
+      };
+      if (face.unicodeRange) descriptors.unicodeRange = face.unicodeRange;
+      document.fonts.add(new FontFace(face.family, face.source, descriptors));
     } catch (error) {
       console.error('[BingeUp] 字体注册失败', face.family, error);
     }

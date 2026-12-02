@@ -30,10 +30,10 @@
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run dictionary:check"
   },
   "dependencies": {
-    "@hugeicons/core-free-icons": "^4.3.5",
+    "@hugeicons/core-free-icons": "4.4.0",
     "@hugeicons/react": "^1.1.10",
-    "animal-island-ui": "2.3.0",
-    "naive-icons": "^1.6.0",
+    "animal-island-ui": "4.0.2",
+    "naive-icons": "1.18.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "ts-fsrs": "^5.4.1"

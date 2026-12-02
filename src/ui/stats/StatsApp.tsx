@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Progress, Tabs, Tag, Title, type TagColor } from 'animal-island-ui';
+import { Button, Card, Chart, Progress, Tabs, Tag, Title, type TagColor } from 'animal-island-ui';
 import type { LearningStats, QuestionType } from '@/types';
 import { StatsService } from '@/stats/stats-service';
 import { loadDictionaryWordLabels } from '@/dictionary/word-labels';
@@ -15,7 +15,7 @@ import { IslandPage, IslandSection } from '@/ui/island';
  * 学习统计页（Issue #12；工单 #42 M3c 原版视觉迁移）。
  *
  * 统计口径与数据来源不变：仍直接读取本地数据库，经 StatsService 派生全部指标。
- * 页面结构改用 animal-island-ui 原版组件（Card/Progress/Tag/Tabs）与 island
+ * 页面结构改用 animal-island-ui 原版组件（Card/Chart/Progress/Tag/Tabs）与 island
  * 共享基础模块重新排版；文案、数值与空/非空状态与迁移前一致，不引入打卡、
  * 游戏等级或虚构进度。
  */
@@ -47,8 +47,9 @@ const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
 };
 
 function formatChartDay(dayStart: number, isToday: boolean): string {
-  if (isToday) return '今';
-  return `${new Date(dayStart).getDate()}`;
+  if (isToday) return '今日';
+  const date = new Date(dayStart);
+  return `${date.getMonth() + 1}/${date.getDate()}`;
 }
 
 function openWrongWords(): void {
@@ -212,10 +213,17 @@ export function StatsApp({
       day.continuousQuestions > 0 ||
       day.longTermReview.completed > 0,
   ).length;
-  const trendMax = Math.max(
-    1,
-    ...stats.last7Days.map((day) => day.naturalCompletedQuestions + day.continuousQuestions),
+  const chartCategories = stats.last7Days.map((day, index) =>
+    formatChartDay(day.dayStart, index === stats.last7Days.length - 1),
   );
+  const chartData = stats.last7Days.map((day, index) => {
+    const isToday = index === stats.last7Days.length - 1;
+    return {
+      name: chartCategories[index]!,
+      value: day.naturalCompletedQuestions + day.continuousQuestions,
+      color: isToday ? 'var(--island-warning-color)' : 'var(--island-primary-color)',
+    };
+  });
 
   const tabsItems = [
     {
@@ -299,45 +307,37 @@ export function StatsApp({
       children: (
         <div className="bingeup-stats-panel">
           <IslandSection title="近 7 日趋势">
-            <Card className="bingeup-stats-detail">
-              <div className="bingeup-stats-chart" aria-hidden="true">
-                {stats.last7Days.map((day, index) => {
-                  const completed = day.naturalCompletedQuestions + day.continuousQuestions;
-                  const height = completed === 0 ? 0 : Math.max(8, (completed / trendMax) * 100);
-                  return (
-                    <div className="bingeup-stats-chart-col" key={day.dayStart}>
-                      <span className="bingeup-stats-chart-value">{completed}</span>
-                      <span className="bingeup-stats-chart-track">
-                        <span
-                          className="bingeup-stats-chart-bar"
-                          data-today={index === stats.last7Days.length - 1}
-                          style={{ height: `${height}%` }}
-                        />
-                      </span>
-                      <span className="bingeup-stats-chart-day">
-                        {formatChartDay(day.dayStart, index === stats.last7Days.length - 1)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-              <p className="bingeup-stats-trend-summary">
-                完成 {trendCompleted} 道题，{trendActiveDays} 天有答题记录。
-              </p>
-              {stats.last7Days.map((day, index) => (
-                <div className="bingeup-stats-row" key={day.dayStart}>
-                  <span className="bingeup-stats-row-label">
-                    {formatDay(day.dayStart, index === stats.last7Days.length - 1)}
-                  </span>
-                  <span className="bingeup-stats-row-value">
-                    自然 {day.naturalCompletedQuestions} · 跳过 {pct(day.naturalSkipRate)} · 暂停{' '}
-                    {day.activePauseCount} · 连续 {day.continuousSessions}/{day.continuousQuestions}{' '}
-                    · 长期 {day.longTermReview.completed}/
-                    {performancePct(day.longTermReview.completed, day.longTermReview.accuracy)}
-                  </span>
-                </div>
-              ))}
-            </Card>
+            <div className="bingeup-stats-trend-stack">
+              <Chart
+                type="column"
+                aria-label="近 7 日完成题数趋势"
+                height={220}
+                legend={false}
+                showLabels
+                min={0}
+                valueFormatter={(value) => (Number.isInteger(value) ? `${value}` : '')}
+                categories={chartCategories}
+                series={[{ name: '完成题数', data: chartData }]}
+              />
+              <Card className="bingeup-stats-detail">
+                <p className="bingeup-stats-trend-summary">
+                  完成 {trendCompleted} 道题，{trendActiveDays} 天有答题记录。
+                </p>
+                {stats.last7Days.map((day, index) => (
+                  <div className="bingeup-stats-row" key={day.dayStart}>
+                    <span className="bingeup-stats-row-label">
+                      {formatDay(day.dayStart, index === stats.last7Days.length - 1)}
+                    </span>
+                    <span className="bingeup-stats-row-value">
+                      自然 {day.naturalCompletedQuestions} · 跳过 {pct(day.naturalSkipRate)} · 暂停{' '}
+                      {day.activePauseCount} · 连续 {day.continuousSessions}/
+                      {day.continuousQuestions} · 长期 {day.longTermReview.completed}/
+                      {performancePct(day.longTermReview.completed, day.longTermReview.accuracy)}
+                    </span>
+                  </div>
+                ))}
+              </Card>
+            </div>
           </IslandSection>
 
           {/* AC2：周对比 */}

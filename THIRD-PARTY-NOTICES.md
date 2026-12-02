@@ -4,7 +4,7 @@
 分发或在其构建中使用、需要保留版权与许可声明的第三方组件与资源。扩展不加载任何远程
 脚本、样式或字体；下列第三方产物均随安装包本地分发。
 
-## animal-island-ui 2.2.1（MIT）
+## animal-island-ui 4.0.2（MIT）
 
 - 用途：全部用户界面的原版组件、设计令牌与样式；视频遮罩经 Shadow DOM 管线复用其发布 CSS。
 - 许可：MIT License
@@ -35,7 +35,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## naive-icons 1.6.0（MIT）
+## naive-icons 1.18.0（MIT）
 
 - 用途：界面图标（animal-island-ui 的图标运行依赖，本项目直接导入并声明为直接依赖）。
 - 许可：MIT License

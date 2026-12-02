@@ -123,11 +123,27 @@ describe('createIslandShadowStyles — 字体清单（FontFace API 注册用）'
       display: 'swap',
       source:
         'url("chrome-extension://test-id/files/nunito-latin-500-normal.78b3b3a4.woff2") format("woff2")',
+      unicodeRange: expect.stringContaining('U+0000-00FF'),
     });
+    const notoLatin = faces.find(
+      (face) =>
+        face.family === 'Noto Sans SC' &&
+        face.weight === '400' &&
+        face.source.includes('noto-sans-sc-latin-400-normal'),
+    );
+    const notoSimplified = faces.find(
+      (face) =>
+        face.family === 'Noto Sans SC' &&
+        face.weight === '400' &&
+        face.source.includes('noto-sans-sc-chinese-simplified-400-normal'),
+    );
+    expect(notoLatin?.unicodeRange).toContain('U+0000-00FF');
+    expect(notoSimplified?.unicodeRange).toContain('U+4E00-9FFF');
     expect(faces.every((face) => face.source.includes('chrome-extension://test-id/'))).toBe(true);
     expect(faces.find((face) => face.family === 'ChillRoundM')?.source).toContain(
       'chrome-extension://test-id/fonts/ChillRoundM.otf',
     );
+    expect(faces.find((face) => face.family === 'ChillRoundM')?.unicodeRange).toBeUndefined();
   });
 
   it('缓存：getBundle 之后 getCss 与 getFontFaces 复用同一份结果', () => {
@@ -145,6 +161,7 @@ describe('registerIslandFontFaces — FontFace API 注册', () => {
       weight: '500',
       display: 'swap',
       source: 'url("chrome-extension://test-id/files/nunito.woff2") format("woff2")',
+      unicodeRange: 'U+0000-00FF',
     },
   ];
 
@@ -157,17 +174,17 @@ describe('registerIslandFontFaces — FontFace API 注册', () => {
     interface FakeFace {
       family: string;
       source: string;
-      options?: { weight?: string; display?: string; style?: string };
+      options?: { weight?: string; display?: string; style?: string; unicodeRange?: string };
     }
     const added: FakeFace[] = [];
     class FakeFontFace implements FakeFace {
       family: string;
       source: string;
-      options?: { weight?: string; display?: string; style?: string };
+      options?: { weight?: string; display?: string; style?: string; unicodeRange?: string };
       constructor(
         family: string,
         source: string,
-        options?: { weight?: string; display?: string; style?: string },
+        options?: { weight?: string; display?: string; style?: string; unicodeRange?: string },
       ) {
         this.family = family;
         this.source = source;
@@ -188,6 +205,7 @@ describe('registerIslandFontFaces — FontFace API 注册', () => {
       'url("chrome-extension://test-id/files/nunito.woff2") format("woff2")',
     );
     expect(added[0]?.options?.weight).toBe('500');
+    expect(added[0]?.options?.unicodeRange).toBe('U+0000-00FF');
 
     registerIslandFontFaces(descriptors);
     expect(added).toHaveLength(1);

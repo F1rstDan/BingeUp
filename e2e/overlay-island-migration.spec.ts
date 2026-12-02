@@ -718,7 +718,7 @@ test.describe('M5 视频遮罩原版视觉（合成 Bilibili 页面）', () => {
     expect(after.button!.transitionDuration).toBe('0.25s');
     expect(after.button!.transitionTimingFunction).toBe('cubic-bezier(0.4, 0, 0.2, 1)');
 
-    // 5) 字体从扩展本地加载并进入 loaded。
+    // 5) 字体从扩展本地加载并进入 loaded（英文优先 Nunito，中文优先 ChillRoundM，缺字回退 Noto Sans SC）。
     await expect
       .poll(
         () =>
@@ -728,12 +728,14 @@ test.describe('M5 视频遮罩原版视觉（合成 Bilibili 页面）', () => {
               .map((face) => face.family);
             return {
               nunito: loaded.some((family) => family.includes('Nunito')),
-              noto: loaded.some((family) => family.includes('Noto Sans SC')),
+              cjk: loaded.some(
+                (family) => family.includes('ChillRoundM') || family.includes('Noto Sans SC'),
+              ),
             };
           }),
         { timeout: 15_000, message: '字体未进入 loaded 状态' },
       )
-      .toEqual({ nunito: true, noto: true });
+      .toEqual({ nunito: true, cjk: true });
     await expect
       .poll(() => fontResponses.length, { timeout: 15_000, message: '字体文件未发起加载请求' })
       .toBeGreaterThan(0);
