@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LearningItem, SessionLogRecord, SubmissionResult } from '@/types';
 import { StudyApp } from '@/ui/study/StudyApp';
@@ -59,6 +59,7 @@ describe('StudyApp — 独立学习页', () => {
 
   afterEach(() => {
     window.history.replaceState(null, '', '/');
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -147,5 +148,32 @@ describe('StudyApp — 独立学习页', () => {
         expect.objectContaining({ includedWordIds: new Set(['w-influence']) }),
       );
     });
+  });
+
+  it('学习中检测到新的全局暂停时保存本轮并停止提交', async () => {
+    const intervalSpy = vi.spyOn(window, 'setInterval');
+    render(<StudyApp />);
+
+    await screen.findByText('influence');
+    fireEvent.click(screen.getByText('影响'));
+    fireEvent.click(screen.getByRole('button', { name: /提交并继续/ }));
+    await screen.findByText('influence');
+
+    mocks.getGlobalPauseStatus.mockResolvedValue({
+      globalPausedUntil: Date.now() + 60_000,
+    });
+    const checkPause = intervalSpy.mock.calls.filter(([, delay]) => delay === 15_000).at(-1)?.[0];
+    expect(checkPause).toBeTypeOf('function');
+    await act(async () => {
+      (checkPause as () => void)();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText('学习已暂停，本轮已保存')).toBeInTheDocument();
+    expect(mocks.saveLearningSession).toHaveBeenCalledWith(
+      expect.objectContaining({ outcome: 'exit', questionsAnswered: 1 }),
+    );
+    intervalSpy.mockRestore();
   });
 });

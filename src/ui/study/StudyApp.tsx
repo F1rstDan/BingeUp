@@ -20,6 +20,8 @@ import { SPEECH_CONTROLS_CSS } from '@/ui/speech/speech-controls-styles';
 
 type StudyPhase = 'loading' | 'learning' | 'summary' | 'paused' | 'empty' | 'error';
 
+const PAUSE_CHECK_INTERVAL_MS = 15_000;
+
 type RetryState =
   | { kind: 'start' }
   | { kind: 'load'; result: SubmissionResult | null }
@@ -46,6 +48,15 @@ function emptySession(): StudySessionState {
   };
 }
 
+function hasSessionActivity(session: StudySessionState): boolean {
+  return (
+    session.questionsAnswered > 0 ||
+    session.acceptedNewWords > 0 ||
+    session.selfReportedWords > 0 ||
+    session.skipped > 0
+  );
+}
+
 function itemWordId(item: LearningItem): string {
   return item.kind === 'new-word-presentation' ? item.presentation.word.id : item.question.wordId;
 }
@@ -61,6 +72,7 @@ export function StudyApp(): JSX.Element {
   const [lastResult, setLastResult] = useState<SubmissionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
+  const [endedByPause, setEndedByPause] = useState(false);
   const [retryState, setRetryState] = useState<RetryState>({ kind: 'start' });
   const session = useRef<StudySessionState>(emptySession());
   const excludedWordIds = useRef(new Set<string>());
@@ -112,6 +124,7 @@ export function StudyApp(): JSX.Element {
 
   const loadNextItem = useCallback(
     async (result?: SubmissionResult | null): Promise<void> => {
+      if (ended.current) return;
       setPhase('loading');
       setError(null);
       try {
@@ -121,14 +134,9 @@ export function StudyApp(): JSX.Element {
           allowSpelling: true,
           allowEarlyShortTermReview: true,
         });
+        if (ended.current) return;
         if (next === null) {
-          const current = session.current;
-          const hasActivity =
-            current.questionsAnswered > 0 ||
-            current.acceptedNewWords > 0 ||
-            current.selfReportedWords > 0 ||
-            current.skipped > 0;
-          if (!hasActivity) {
+          if (!hasSessionActivity(session.current)) {
             setPhase('empty');
             return;
           }
@@ -154,6 +162,7 @@ export function StudyApp(): JSX.Element {
     setPreviousResult(undefined);
     setLastResult(null);
     setSessionError(null);
+    setEndedByPause(false);
     setRetryState({ kind: 'start' });
     try {
       if (scopeId.current !== null) {
@@ -196,6 +205,30 @@ export function StudyApp(): JSX.Element {
     };
   }, [beginSession]);
 
+  useEffect(() => {
+    if (phase !== 'learning') return undefined;
+    let cancelled = false;
+    const checkPause = async (): Promise<void> => {
+      try {
+        const { globalPausedUntil } = await messageClient.getGlobalPauseStatus();
+        if (cancelled || ended.current || !isGloballyPaused(globalPausedUntil, Date.now())) return;
+        if (!hasSessionActivity(session.current)) {
+          setPhase('paused');
+          return;
+        }
+        setEndedByPause(true);
+        await finishSession('exit');
+      } catch {
+        // 暂停状态读取失败不打断当前学习；下一轮继续检查。
+      }
+    };
+    const timer = window.setInterval(() => void checkPause(), PAUSE_CHECK_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [finishSession, phase]);
+
   const resumeAndBegin = async (): Promise<void> => {
     try {
       await messageClient.resumeGlobalPause();
@@ -207,6 +240,7 @@ export function StudyApp(): JSX.Element {
   };
 
   const recordSubmission = (result: SubmissionResult): void => {
+    if (ended.current) return;
     session.current.initialOutcome ??= 'submitted';
     session.current.questionsAnswered += 1;
     if (result.isCorrect) session.current.correctAnswers += 1;
@@ -360,11 +394,7 @@ export function StudyApp(): JSX.Element {
   }
 
   if (phase === 'error') {
-    const hasProgress =
-      session.current.questionsAnswered > 0 ||
-      session.current.acceptedNewWords > 0 ||
-      session.current.selfReportedWords > 0 ||
-      session.current.skipped > 0;
+    const hasProgress = hasSessionActivity(session.current);
     const retry = (): void => {
       setError(null);
       setPhase('loading');
@@ -414,8 +444,9 @@ export function StudyApp(): JSX.Element {
     <IslandPage className="bingeup-study" label="独立学习">
       <Card className="bingeup-study-summary">
         <h1 className="bingeup-study-heading">
-          <Title size="large">本轮学习完成</Title>
+          <Title size="large">{endedByPause ? '学习已暂停，本轮已保存' : '本轮学习完成'}</Title>
         </h1>
+        {endedByPause && <p>全局暂停已生效。恢复后可以再开一轮。</p>}
         <p>
           完成 {completed} 道题，答对 {session.current.correctAnswers} 道
           {session.current.acceptedNewWords > 0 &&
