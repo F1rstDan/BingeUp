@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Button, Card, Chart, Progress, Tabs, Tag, Title, type TagColor } from 'animal-island-ui';
+import { useCallback, useEffect, useState } from 'react';
+import { Button, Card, Chart, Progress, Tabs, Tag, type TagColor } from 'animal-island-ui';
 import type { LearningStats, QuestionType } from '@/types';
 import { StatsService } from '@/stats/stats-service';
 import { loadDictionaryWordLabels } from '@/dictionary/word-labels';
@@ -9,15 +9,14 @@ import { SessionLogRepository } from '@/storage/repositories/session-log-reposit
 import { BehaviorEventRepository } from '@/storage/repositories/behavior-event-repository';
 import { LocalSettingsStore } from '@/storage/local-settings';
 import { openDatabase } from '@/storage/database';
-import { IslandPage, IslandSection } from '@/ui/island';
+import { IslandSection } from '@/ui/island';
 
 /**
- * 学习统计页（Issue #12；工单 #42 M3c 原版视觉迁移）。
+ * 学习统计面板（Issue #12；工单 #42 M3c 原版视觉迁移）。
  *
  * 统计口径与数据来源不变：仍直接读取本地数据库，经 StatsService 派生全部指标。
- * 页面结构改用 animal-island-ui 原版组件（Card/Chart/Progress/Tag/Tabs）与 island
- * 共享基础模块重新排版；文案、数值与空/非空状态与迁移前一致，不引入打卡、
- * 游戏等级或虚构进度。
+ * 本组件嵌入设置页，不再提供独立页面外壳；文案、数值与空/非空状态与迁移前一致，
+ * 不引入打卡、游戏等级或虚构进度。
  */
 
 /** 百分比格式化；null 表示没有可计算的样本。 */
@@ -58,17 +57,25 @@ function openWrongWords(): void {
   });
 }
 
-export interface StatsAppProps {
+export interface StatsPanelProps {
   loadWordLabels?: (wordIds: readonly string[]) => Promise<Record<string, string>>;
 }
 
-export function StatsApp({
+export function StatsPanel({
   loadWordLabels = loadDictionaryWordLabels,
-}: StatsAppProps = {}): JSX.Element {
+}: StatsPanelProps = {}): JSX.Element {
   const [stats, setStats] = useState<LearningStats | null>(null);
   const [weakWordLabels, setWeakWordLabels] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const reload = useCallback(() => {
+    setError(null);
+    setWeakWordLabels({});
+    setRefreshing(true);
+    setLoadAttempt((attempt) => attempt + 1);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -105,6 +112,8 @@ export function StatsApp({
         }
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        if (!cancelled) setRefreshing(false);
       }
     })();
     return () => {
@@ -114,37 +123,24 @@ export function StatsApp({
 
   if (error !== null) {
     return (
-      <IslandPage className="bingeup-stats" label="学习统计">
-        <h1>
-          <Title size="large">学习统计</Title>
-        </h1>
+      <div className="bingeup-stats">
         <Card className="bingeup-stats-state-card">
           <p className="bingeup-stats-error">加载失败：{error}</p>
-          <Button
-            type="primary"
-            block
-            onClick={() => {
-              setError(null);
-              setLoadAttempt((attempt) => attempt + 1);
-            }}
-          >
+          <Button type="primary" block onClick={reload}>
             重试
           </Button>
         </Card>
-      </IslandPage>
+      </div>
     );
   }
 
   if (stats === null) {
     return (
-      <IslandPage className="bingeup-stats" label="学习统计">
-        <h1>
-          <Title size="large">学习统计</Title>
-        </h1>
+      <div className="bingeup-stats">
         <Card className="bingeup-stats-state-card">
           <p className="bingeup-stats-loading">加载中…</p>
         </Card>
-      </IslandPage>
+      </div>
     );
   }
 
@@ -231,7 +227,7 @@ export function StatsApp({
       label: '今日',
       children: (
         <div className="bingeup-stats-panel">
-          {/* AC2：统计页显示今日完成题数、今日复习词数、本周学习天数、待复习词数 */}
+          {/* AC2：统计分区显示今日完成题数、今日复习词数、本周学习天数、待复习词数 */}
           <IslandSection title="概览">
             <div className="bingeup-stats-grid">
               {overviewMetrics.map((metric) => (
@@ -324,7 +320,7 @@ export function StatsApp({
                   完成 {trendCompleted} 道题，{trendActiveDays} 天有答题记录。
                 </p>
                 {stats.last7Days.map((day, index) => (
-                  <div className="bingeup-stats-row" key={day.dayStart}>
+                  <div className="bingeup-stats-row bingeup-stats-trend-row" key={day.dayStart}>
                     <span className="bingeup-stats-row-label">
                       {formatDay(day.dayStart, index === stats.last7Days.length - 1)}
                     </span>
@@ -380,7 +376,7 @@ export function StatsApp({
                   {stats.longTermReview.allTime.completed}
                 </span>
               </div>
-              <div className="bingeup-stats-row">
+              <div className="bingeup-stats-row bingeup-stats-progress-row">
                 <span className="bingeup-stats-row-label">正确率</span>
                 <Progress
                   className="bingeup-stats-progress"
@@ -475,11 +471,14 @@ export function StatsApp({
   ];
 
   return (
-    <IslandPage className="bingeup-stats" label="学习统计">
-      <h1>
-        <Title size="large">学习统计</Title>
-      </h1>
+    <div className="bingeup-stats">
+      <div className="bingeup-stats-toolbar">
+        <p className="bingeup-stats-caption">统计按本机学习记录实时计算；数据变化后可刷新。</p>
+        <Button size="small" disabled={refreshing} onClick={reload}>
+          {refreshing ? '刷新中…' : '刷新'}
+        </Button>
+      </div>
       <Tabs className="bingeup-stats-tabs" aria-label="统计分区" items={tabsItems} />
-    </IslandPage>
+    </div>
   );
 }

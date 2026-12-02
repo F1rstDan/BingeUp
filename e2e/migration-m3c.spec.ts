@@ -5,15 +5,15 @@ import type { Page } from '@playwright/test';
 import { expect, pageUrl, test } from './fixtures';
 
 /**
- * M3c 学习统计页迁移采集（工单 #42）——证据采集工具，不是质量门禁。
+ * M3c 学习统计迁移采集（工单 #42；统计已并入设置页）——证据采集工具，不是质量门禁。
  *
  * 默认跳过；显式采集（会覆盖 docs/assets/migration-m3c/ 下同名截图）：
  *
  *   PowerShell:  $env:CAPTURE_M3C='1'; npx playwright test e2e/migration-m3c.spec.ts
  *
- * 空状态使用全新 profile（只有统计页自身创建的空数据库）；非空状态先经真实消息
+ * 空状态使用全新 profile（只有设置页自身创建的空数据库）；非空状态先经真实消息
  * 链路完成引导并启用 bilibili，再向 IndexedDB 写入复习日志、学习卡、会话日志与
- * 行为事件（仅采集用；统计页的读取与聚合链路保持不变）。
+ * 行为事件（仅采集用；统计分区的读取与聚合链路保持不变）。
  */
 const captureEnabled = process.env.CAPTURE_M3C === '1';
 
@@ -273,7 +273,7 @@ async function seedRecords(control: Page, payload: Record<string, unknown[]>): P
   }, payload);
 }
 
-test.describe('M3c 学习统计页迁移采集', () => {
+test.describe('M3c 设置页学习统计迁移采集', () => {
   test.describe.configure({ timeout: 120_000 });
 
   test.beforeAll(() => {
@@ -294,7 +294,7 @@ test.describe('M3c 学习统计页迁移采集', () => {
     const page = await context.newPage();
     const watch = watchPage(page);
     await page.setViewportSize({ width: 1120, height: 1000 });
-    await page.goto(pageUrl(extensionId, 'stats.html'));
+    await page.goto(pageUrl(extensionId, 'options.html#stats'));
 
     await page.getByRole('tablist', { name: '统计分区' }).waitFor();
     await page.getByRole('region', { name: '当前学习卡状态' }).getByText('还没有学习卡').waitFor();
@@ -364,7 +364,7 @@ test.describe('M3c 学习统计页迁移采集', () => {
     const page = await context.newPage();
     const watch = watchPage(page);
     await page.setViewportSize({ width: 1120, height: 1000 });
-    await page.goto(pageUrl(extensionId, 'stats.html'));
+    await page.goto(pageUrl(extensionId, 'options.html#stats'));
     await page.getByRole('tablist', { name: '统计分区' }).waitFor();
 
     const overview = page.getByRole('region', { name: '概览' });
@@ -391,7 +391,7 @@ test.describe('M3c 学习统计页迁移采集', () => {
       weekComparison: weekComparisonText,
     });
 
-    await page.getByRole('tab', { name: '网站' }).click();
+    await page.getByRole('tab', { name: '网站', exact: true }).click();
     const sites = page.getByRole('region', { name: '默认支持网站' });
     await sites.waitFor();
     await expect(sites.getByText('已启用')).toHaveCount(1);

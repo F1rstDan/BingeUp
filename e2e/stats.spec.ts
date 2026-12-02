@@ -1,18 +1,23 @@
 import { test, expect, pageUrl } from './fixtures';
 
 /**
- * 统计页 E2E（Issue #27）。
+ * 设置页学习统计 E2E（Issue #27；2026-12-02 统计并入设置页）。
  *
- * 验证统计页作为扩展内部页面能正常打开并渲染，不因缺少数据而空白或报错。
+ * 验证统计分区可通过 #stats 深链打开，且不因缺少数据而空白或报错。
  */
-test.describe('统计页', () => {
-  test('渲染统计页标题', async ({ context, extensionId }) => {
+test.describe('设置页学习统计', () => {
+  test('通过深链打开统计分区并渲染概览', async ({ context, extensionId }) => {
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
 
-    await page.goto(pageUrl(extensionId, 'stats.html'));
-    await expect(page.getByRole('heading', { name: '学习统计', level: 1 })).toBeVisible();
+    await page.goto(pageUrl(extensionId, 'options.html#stats'));
+    await expect(page.getByRole('heading', { name: '刷刷升级 — 设置' })).toBeVisible();
+    const settingsTabs = page.getByRole('tablist', { name: '设置分区' });
+    await expect(settingsTabs.getByRole('tab', { name: '学习统计' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     const dueForecast = page.getByRole('region', { name: '复习到期分布' });
     await expect(dueForecast).toContainText('今天（含逾期）');
     await expect(dueForecast).toContainText('未来 7 天（含今天）');
@@ -26,7 +31,7 @@ test.describe('统计页', () => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
 
-    await page.goto(pageUrl(extensionId, 'stats.html'));
+    await page.goto(pageUrl(extensionId, 'options.html#stats'));
     await page.getByRole('tab', { name: '趋势' }).click();
 
     const trend = page.getByRole('region', { name: '近 7 日趋势' });

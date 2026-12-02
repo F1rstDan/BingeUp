@@ -59,7 +59,7 @@ body {
   padding-top: var(--island-space-sm);
 }
 
-/* 学习设置底部操作行：统计入口靠左，保存与恢复默认靠右。 */
+/* 学习设置底部操作行：词库入口靠左，保存与恢复默认靠右。 */
 .bingeup-learning-actions {
   justify-content: space-between;
 }
@@ -420,6 +420,16 @@ body {
 /* ─── 窄视口（≤540px）────────────────────────────────────── */
 
 @media (max-width: 540px) {
+  /* 四个分区在窄视口改为两列，避免标签挤出容器。 */
+  .bingeup-options .bingeup-tabs > [role='tablist'] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bingeup-options .bingeup-tabs [role='tab'] {
+    justify-content: center;
+  }
+
   .bingeup-options .bingeup-tabs > [role='tabpanel'] {
     padding: 16px;
   }

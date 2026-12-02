@@ -55,6 +55,10 @@ vi.mock('@/messaging/message-client', () => ({
   },
 }));
 
+vi.mock('@/ui/stats/StatsPanel', () => ({
+  StatsPanel: () => <div>学习统计面板（测试桩）</div>,
+}));
+
 const SAMPLE_SETTINGS: AppSettings = { ...DEFAULT_SETTINGS };
 
 const SAMPLE_SITES = {
@@ -172,8 +176,10 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-/** 渲染设置页并切换到指定分区（工单 #41 M3b：三个分区由原版 Tabs 承载）。 */
-async function renderOptionsAndOpenTab(name: '学习设置' | '网站管理' | '数据管理'): Promise<void> {
+/** 渲染设置页并切换到指定分区（原版 Tabs 承载学习设置、统计、网站与数据四个分区）。 */
+async function renderOptionsAndOpenTab(
+  name: '学习设置' | '学习统计' | '网站管理' | '数据管理',
+): Promise<void> {
   renderOptions();
   fireEvent.click(await screen.findByRole('tab', { name }));
 }
@@ -198,6 +204,7 @@ describe('OptionsApp — Issue #10', () => {
     mocks.clearAllData.mockReset();
     mocks.rebuildDatabase.mockReset();
     mocks.getStorageDiagnostics.mockReset();
+    window.history.replaceState(null, '', '/');
 
     mocks.getAppSettings.mockResolvedValue({ ...SAMPLE_SETTINGS });
     mocks.listSites.mockResolvedValue({ sites: [] });
@@ -263,17 +270,27 @@ describe('OptionsApp — Issue #10', () => {
     vi.restoreAllMocks();
   });
 
-  it('点击查看学习统计在新标签页打开扩展统计页面', async () => {
+  it('学习统计作为设置页分区展示，不再打开独立页面', async () => {
     renderOptions();
 
-    const button = await screen.findByRole('button', { name: '查看学习统计' });
-    expect(button.querySelector('svg')).not.toBeNull();
-    expect(button).toHaveAttribute('title', '在新页面打开学习统计');
-    fireEvent.click(button);
+    const tab = await screen.findByRole('tab', { name: '学习统计' });
+    fireEvent.click(tab);
 
-    expect(chrome.tabs.create).toHaveBeenCalledWith({
-      url: 'chrome-extension://test-id/stats.html',
-    });
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('学习统计面板（测试桩）')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#stats');
+    expect(chrome.tabs.create).not.toHaveBeenCalled();
+  });
+
+  it('通过 #stats 深链直接打开学习统计分区', async () => {
+    window.location.hash = '#stats';
+    renderOptions();
+
+    expect(await screen.findByRole('tab', { name: '学习统计' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByText('学习统计面板（测试桩）')).toBeInTheDocument();
   });
 
   it('点击浏览词库在新标签页打开内置词库', async () => {

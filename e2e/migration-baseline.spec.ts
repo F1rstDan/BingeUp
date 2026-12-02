@@ -17,8 +17,9 @@ import {
  *
  *   PowerShell:  $env:CAPTURE_BASELINE='1'; npx playwright test e2e/migration-baseline.spec.ts
  *
- * Popup / Onboarding / Options / Stats 为扩展独立页面；遮罩与启用提示使用 page.route
- * 兑现的合成 Bilibili 页面（不访问真实站点）驱动真实内容脚本，并记录遮罩进入延迟。
+ * Popup / Onboarding / Options 为扩展独立页面，Stats 为 Options 内的学习统计分区；
+ * 遮罩与启用提示使用 page.route 兑现的合成 Bilibili 页面（不访问真实站点）驱动真实
+ * 内容脚本，并记录遮罩进入延迟。
  * 真实站点上的遮罩、启用提示与站点适配行为仍以人工验收矩阵为准。
  */
 const captureEnabled = process.env.CAPTURE_BASELINE === '1';
@@ -102,7 +103,7 @@ test.describe('M0 旧界面基线采集', () => {
     console.log(JSON.stringify(records, null, 2));
   });
 
-  test('扩展独立页面截图：Popup / Onboarding / Options / Stats', async ({
+  test('扩展页面截图：Popup / Onboarding / Options / Stats（设置页内）', async ({
     context,
     extensionId,
   }) => {
@@ -116,7 +117,13 @@ test.describe('M0 旧界面基线采集', () => {
         height: 1200,
       },
       { name: 'options', file: 'options.png', html: 'options.html', width: 1120, height: 1000 },
-      { name: 'stats', file: 'stats.png', html: 'stats.html', width: 1120, height: 1000 },
+      {
+        name: 'stats',
+        file: 'stats.png',
+        html: 'options.html#stats',
+        width: 1120,
+        height: 1000,
+      },
     ] as const;
 
     for (const capture of captures) {
@@ -131,7 +138,8 @@ test.describe('M0 旧界面基线采集', () => {
       } else if (capture.name === 'options') {
         await page.getByRole('heading', { name: '刷刷升级 — 设置' }).waitFor();
       } else {
-        await page.getByRole('heading', { name: '学习统计' }).waitFor();
+        await page.getByRole('tab', { name: '学习统计' }).waitFor();
+        await page.getByRole('region', { name: '概览' }).waitFor();
       }
 
       // 等字体就绪再截图，避免基线里的中文落到系统回退字体。

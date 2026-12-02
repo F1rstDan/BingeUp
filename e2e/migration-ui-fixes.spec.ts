@@ -15,7 +15,7 @@ import { expect, pageUrl, test } from './fixtures';
  * - 设置页数字输入框聚焦态：黄色焦点环跟随 50px 胶囊圆角（原方角黄框已修复）；
  * - primary 按钮薄荷品牌强调（设置页保存/导出、遮罩提交/继续、启用提示启用），
  *   并对照 danger（红色，含 Modal 确认按钮）与 default 按钮不受影响；
- * - 主标题飘带（设置 / 统计 / Popup 品牌区）与 320px 窄视口无横向溢出；
+ * - 主标题飘带（设置 / Popup 品牌区）与 320px 窄视口无横向溢出；
  * - 运行记录写入 .output/migration-ui-fixes-capture.json。
  */
 const captureEnabled = process.env.CAPTURE_FIXES === '1';
@@ -601,10 +601,7 @@ test.describe('UI 修正采集', () => {
     await page.close();
   });
 
-  test('主标题飘带（设置 / 统计 / Popup）：库 Title 与 320px 无溢出', async ({
-    context,
-    extensionId,
-  }) => {
+  test('主标题飘带（设置 / Popup）：库 Title 与 320px 无溢出', async ({ context, extensionId }) => {
     interface TitleAreaInfo {
       hasRibbon: boolean;
       fontSize: string | null;
@@ -676,24 +673,6 @@ test.describe('UI 修正采集', () => {
       { fontSize: optionsNarrowTitle.fontSize, ...optionsNarrow },
     );
     await options.close();
-
-    // 统计页：h1 包裹 Title size=large。
-    const stats = await context.newPage();
-    await stats.setViewportSize({ width: 1280, height: 900 });
-    await stats.goto(pageUrl(extensionId, 'stats.html'));
-    await stats.getByRole('heading', { level: 1, name: '学习统计' }).waitFor();
-    const statsTitle = await readTitleArea(stats, '.bingeup-stats h1');
-    expect(statsTitle.hasRibbon).toBe(true);
-    expect(statsTitle.text).toBe('学习统计');
-    expect(statsTitle.fontSize).toBe('28px');
-    await captureClip(
-      stats,
-      'title-stats',
-      'title-stats.png',
-      clipAround(statsTitle.rect!, { width: 1280, height: 900 }),
-      { text: statsTitle.text, fontSize: statsTitle.fontSize },
-    );
-    await stats.close();
 
     // Popup 品牌区：Title size=small（14px 飘带），340 与 320 均无横向溢出。
     const popup = await context.newPage();

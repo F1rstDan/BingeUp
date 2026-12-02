@@ -11,13 +11,13 @@ import {
 } from './demo-data';
 
 /**
- * 统计页演示数据。
+ * 学习统计演示数据。
  *
  * 预览站直接复用真实统计链路：把学习卡 / 复习日志 / 会话日志 / 指标源事件与
  * 权威状态（网站启用、应用设置）写入同一个 IndexedDB，再由
- * StatsApp 通过真实仓储与 StatsService 派生全部指标。
+ * StatsPanel 通过真实仓储与 StatsService 派生全部指标。
  *
- * 「非空」与「空态」两个预览通过 seed / clear 切换；StatsApp 在挂载时读取一次，
+ * 「非空」与「空态」两个预览通过 seed / clear 切换；StatsPanel 在挂载时读取一次，
  * 因此预览页在切换时以 key 重挂载。完整的时间戳都相对“今天”生成，保证
  * 今日、近 7 日、周对比等区块都有数据。
  */
@@ -557,7 +557,7 @@ function buildScenarioEvents(
   ];
 }
 
-/** 写入统计页非空演示数据（同一事务替换全部数据仓库）。 */
+/** 写入学习统计非空演示数据（同一事务替换全部数据仓库）。 */
 export async function seedStatsDemoData(scenario: PreviewLearningScenario = 'base'): Promise<void> {
   const now = Date.now();
   logSeq = 0;
@@ -592,7 +592,7 @@ export async function seedStatsDemoData(scenario: PreviewLearningScenario = 'bas
   }
 }
 
-/** 清空演示数据，得到统计页的空态（无学习卡、无日志、无已启用网站）。 */
+/** 清空演示数据，得到学习统计的空态（无学习卡、无日志、无已启用网站）。 */
 export async function clearStatsDemoData(): Promise<void> {
   const db = await openDatabase(DATABASE_NAME);
   try {

@@ -4,7 +4,7 @@ import dictionaryCss from '@/entrypoints/dictionary/dictionary.css?raw';
 import optionsCss from '@/entrypoints/options/options.css?raw';
 import onboardingCss from '@/entrypoints/onboarding/onboarding.css?raw';
 import popupCss from '@/entrypoints/popup/popup.css?raw';
-import statsCss from '@/entrypoints/stats/stats.css?raw';
+import statsCss from '@/ui/stats/stats.css?raw';
 import devToolsCss from '@/ui/popup/dev-tools.css?raw';
 import { showEnablePrompt } from '@/content/enable-prompt';
 import { showPlaybackRecoveryNotice } from '@/content/playback-recovery-notice';
@@ -17,7 +17,7 @@ import { OnboardingApp } from '@/ui/onboarding/OnboardingApp';
 import { DictionaryApp } from '@/ui/dictionary/DictionaryApp';
 import { OptionsApp } from '@/ui/options/OptionsApp';
 import { PopupApp } from '@/ui/popup/PopupApp';
-import { StatsApp } from '@/ui/stats/StatsApp';
+import { StatsPanel } from '@/ui/stats/StatsPanel';
 import type { CorrectionResult, LearningItem, OverlayAction, SubmissionResult } from '@/types';
 
 import { grantPreviewOrigin, revokePreviewOrigin, setActiveTabScenario } from './chrome-shim';
@@ -103,6 +103,21 @@ const BILIBILI_TAB = { id: 101, url: 'https://www.bilibili.com/video/BV1xx411c7m
 
 /** DevTools 是懒加载模块，它的 CSS 不会进入 popup.css；预览需显式注入同一个 ShadowRoot。 */
 const POPUP_PREVIEW_CSS = popupCss + '\n' + devToolsCss;
+
+/** 统计面板在预览站单独展示时补页面留白；样式必须随 ShadowRoot 一起注入。 */
+const STATS_PREVIEW_CSS = `
+  .preview-stats-shell {
+    width: min(100% - 40px, 760px);
+    margin: 0 auto;
+    padding: 32px 0 40px;
+  }
+  @media (max-width: 540px) {
+    .preview-stats-shell {
+      width: min(100% - 28px, 760px);
+      padding-top: 24px;
+    }
+  }
+`;
 
 const POPUP_STATES: Array<{
   id: PopupStateId;
@@ -193,16 +208,19 @@ function PopupStage(): JSX.Element {
   );
 }
 
-// ─── 设置页 / 统计页 / 引导页 ────────────────────────────────
+// ─── 设置页 / 统计面板 / 引导页 ──────────────────────────────
 
 function OptionsStage(): JSX.Element {
   return (
     <PreviewCard
       title="设置页"
-      hint="学习设置 / 网站管理 / 数据管理三个标签可交互；危险操作打开原版 Modal 二次确认"
+      hint="学习设置 / 学习统计 / 网站管理 / 数据管理四个标签可交互；危险操作打开原版 Modal 二次确认"
     >
       <div className="preview-browser-frame">
-        <ShadowFrame pageCss={optionsCss} canvasClassName="preview-canvas preview-canvas-page">
+        <ShadowFrame
+          pageCss={statsCss + '\n' + optionsCss}
+          canvasClassName="preview-canvas preview-canvas-page"
+        >
           <OptionsApp />
         </ShadowFrame>
       </div>
@@ -252,7 +270,7 @@ function StatsStage(): JSX.Element {
 
   return (
     <PreviewCard
-      title="统计页"
+      title="学习统计（设置页内）"
       hint="真实 IndexedDB 数据链路：Popup 开发工具的“模拟学习历史”会同步切换这里的数据"
       actions={
         <div className="preview-switch">
@@ -284,10 +302,12 @@ function StatsStage(): JSX.Element {
         {status === 'ready' && (
           <ShadowFrame
             key={`${mode}-${attempt}`}
-            pageCss={statsCss}
+            pageCss={statsCss + '\n' + STATS_PREVIEW_CSS}
             canvasClassName="preview-canvas preview-canvas-page"
           >
-            <StatsApp />
+            <div className="preview-stats-shell">
+              <StatsPanel />
+            </div>
           </ShadowFrame>
         )}
       </div>
@@ -735,8 +755,8 @@ export function ReviewApp(): JSX.Element {
 
       <Section
         id="stats"
-        title="3 · 统计页"
-        description="真实 StatsApp + 真实 IndexedDB 链路：非空态写入 7 张学习卡与两周复习日志，空态清空数据仓库。"
+        title="3 · 学习统计（设置页内）"
+        description="真实 StatsPanel + 真实 IndexedDB 链路：非空态写入 7 张学习卡与两周复习日志，空态清空数据仓库。"
       >
         <StatsStage />
       </Section>

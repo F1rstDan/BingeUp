@@ -75,6 +75,13 @@ test.describe('设置页', () => {
 
     await page.getByRole('tab', { name: '学习设置' }).click();
     await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('tab', { name: '学习统计' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(page.getByRole('tablist', { name: '统计分区' })).toBeVisible();
+
+    await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('tab', { name: '网站管理' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -87,6 +94,36 @@ test.describe('设置页', () => {
       'true',
     );
     await expect(page.getByRole('button', { name: '导出数据' })).toBeVisible();
+
+    await page.close();
+  });
+
+  test('320px 下四个分区与统计子标签均可见且无横向溢出', async ({ context, extensionId }) => {
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto(pageUrl(extensionId, 'options.html#stats'));
+
+    for (const name of ['学习设置', '学习统计', '网站管理', '数据管理']) {
+      await expect(page.getByRole('tab', { name, exact: true })).toBeVisible();
+    }
+    await expect(page.getByRole('tablist', { name: '统计分区' })).toBeVisible();
+
+    const expectNoHorizontalOverflow = async (): Promise<void> => {
+      const widths = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      expect(widths.scrollWidth).toBeLessThanOrEqual(widths.clientWidth);
+    };
+
+    await expectNoHorizontalOverflow();
+    await page.getByRole('tab', { name: '趋势' }).click();
+    await expect(page.getByRole('figure', { name: '近 7 日完成题数趋势' })).toBeVisible();
+    await expectNoHorizontalOverflow();
+
+    await page.getByRole('tab', { name: '网站', exact: true }).click();
+    await expect(page.getByRole('region', { name: '默认支持网站' })).toBeVisible();
+    await expectNoHorizontalOverflow();
 
     await page.close();
   });

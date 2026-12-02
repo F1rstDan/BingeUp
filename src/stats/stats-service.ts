@@ -135,7 +135,7 @@ export class StatsService {
     };
   }
 
-  /** 计算 Popup 所需的最小今日统计，不复用完整统计页的数据装载。 */
+  /** 计算 Popup 所需的最小今日统计，不复用完整统计分区的数据装载。 */
   computePopupSummary(
     cards: CardRecord[],
     logs: ReviewLogRecord[],

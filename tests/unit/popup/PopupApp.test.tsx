@@ -977,7 +977,7 @@ describe('PopupApp — 标题栏固定入口（工单 #39）', () => {
     expect(stub.runtime.openOptionsPage).toHaveBeenCalledTimes(1);
   });
 
-  it('点击“统计”在扩展页打开学习统计', async () => {
+  it('点击“统计”打开设置页的学习统计分区', async () => {
     const stub = installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
     getPopupData.mockResolvedValue({
       site: {
@@ -995,7 +995,7 @@ describe('PopupApp — 标题栏固定入口（工单 #39）', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '查看统计' }));
     expect(stub.tabs.create).toHaveBeenCalledWith({
-      url: 'chrome-extension://test-id/stats.html',
+      url: 'chrome-extension://test-id/options.html#stats',
     });
   });
 

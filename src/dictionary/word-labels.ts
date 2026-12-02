@@ -1,6 +1,6 @@
 import type { WordRecord } from '@/types';
 
-/** 统计页只需词形；直接读取词条文件，避免加载完整题组包。 */
+/** 统计分区只需词形；直接读取词条文件，避免加载完整题组包。 */
 export async function loadDictionaryWordLabels(
   wordIds: readonly string[],
 ): Promise<Record<string, string>> {

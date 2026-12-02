@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Card, Input, Modal, Select, Switch, Tabs, Tag, Title } from 'animal-island-ui';
-import { BookOpen01Icon, ExternalLinkIcon, VolumeHighIcon } from '@hugeicons/core-free-icons';
+import { BookOpen01Icon, VolumeHighIcon } from '@hugeicons/core-free-icons';
 import { HugeIcon } from '@/ui/icons/HugeIcon';
 import { messageClient } from '@/messaging/message-client';
 import { BUILT_IN_DECKS } from '@/dictionary/built-in/decks';
@@ -13,6 +13,7 @@ import {
 } from '@/settings/speech-voice';
 import { FeedbackLink } from '@/ui/FeedbackLink';
 import { IslandPage } from '@/ui/island';
+import { StatsPanel } from '@/ui/stats/StatsPanel';
 import type {
   AppSettings,
   SelfRatedLevel,
@@ -29,8 +30,9 @@ import type {
 import type { ImportResult } from '@/storage/data-transfer';
 
 /**
- * 设置页（Issue #10；工单 #41 M3b 原版迁移）。三个分区（原版 Tabs）：
+ * 设置页（Issue #10；工单 #41 M3b 原版迁移）。四个分区（原版 Tabs）：
  * - 学习设置：词库、学习水平、每日新词上限、拼写题、默认冷却、长视频定时学习、跳过降频（AC1）
+ * - 学习统计：今日指标、趋势、题库与网站表现（原独立统计页并入）
  * - 网站管理：查看并管理每个已启用网站的状态、兼容模式与基础网页触发选项（AC2）
  * - 数据管理：导出 / 导入 / 清除学习进度 / 清除全部数据（AC4）
  *
@@ -88,9 +90,15 @@ interface ImportFeedback {
   text: string;
 }
 
-type OptionsTab = 'learning' | 'sites' | 'data';
+type OptionsTab = 'learning' | 'stats' | 'sites' | 'data';
 
 const NOTICE_AUTO_DISMISS_MS = 6000;
+
+function readOptionsTabFromHash(hash: string): OptionsTab | null {
+  const key = hash.replace(/^#/, '');
+  if (key === 'learning' || key === 'stats' || key === 'sites' || key === 'data') return key;
+  return null;
+}
 
 function parseCooldownMinutes(value: string): number[] | null {
   const parts = value
@@ -127,7 +135,9 @@ export function OptionsApp(): JSX.Element {
   const [cooldownInput, setCooldownInput] = useState('');
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [sites, setSites] = useState<SiteEntry[]>([]);
-  const [activeTab, setActiveTab] = useState<OptionsTab>('learning');
+  const [activeTab, setActiveTab] = useState<OptionsTab>(
+    () => readOptionsTabFromHash(window.location.hash) ?? 'learning',
+  );
   const [siteInput, setSiteInput] = useState('');
   const [siteAdding, setSiteAdding] = useState(false);
   const [notice, setNotice] = useState<NoticeMessage | null>(null);
@@ -141,6 +151,20 @@ export function OptionsApp(): JSX.Element {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const diagnosticsRequestId = useRef(0);
   const speechVoices = useSpeechVoices();
+
+  useEffect(() => {
+    const handleHashChange = (): void => {
+      const tab = readOptionsTabFromHash(window.location.hash);
+      if (tab !== null) setActiveTab(tab);
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  const selectTab = useCallback((tab: OptionsTab) => {
+    setActiveTab(tab);
+    window.history.replaceState(null, '', `#${tab}`);
+  }, []);
 
   const showNotice = useCallback((message: string | null) => {
     if (message === null) {
@@ -592,13 +616,6 @@ export function OptionsApp(): JSX.Element {
         >
           浏览词库
         </Button>
-        <Button
-          icon={<HugeIcon icon={ExternalLinkIcon} size={15} />}
-          title="在新页面打开学习统计"
-          onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL('/stats.html') })}
-        >
-          查看学习统计
-        </Button>
         <div className="bingeup-learning-save-actions">
           {hasUnsavedChanges && (
             <Tag size="small" variant="soft" color="app-yellow">
@@ -767,10 +784,12 @@ export function OptionsApp(): JSX.Element {
 
       <Tabs
         className="bingeup-tabs"
+        aria-label="设置分区"
         activeKey={activeTab}
-        onChange={(key) => setActiveTab(key as OptionsTab)}
+        onChange={(key) => selectTab(key as OptionsTab)}
         items={[
           { key: 'learning', label: '学习设置', children: learningPanel },
+          { key: 'stats', label: '学习统计', children: <StatsPanel /> },
           { key: 'sites', label: '网站管理', children: sitesPanel },
           { key: 'data', label: '数据管理', children: dataPanel },
         ]}

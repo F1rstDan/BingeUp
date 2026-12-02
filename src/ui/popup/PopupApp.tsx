@@ -560,7 +560,9 @@ function PopupView({
               type="text"
               size="small"
               aria-label="查看统计"
-              onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL('/stats.html') })}
+              onClick={() =>
+                void chrome.tabs.create({ url: chrome.runtime.getURL('/options.html#stats') })
+              }
             >
               统计
             </Button>

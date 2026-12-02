@@ -1,14 +1,14 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { StatsApp } from '@/ui/stats/StatsApp';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StatsPanel } from '@/ui/stats/StatsPanel';
 import { idbReplaceAll, openDatabase, DATABASE_NAME } from '@/storage/database';
 import { LocalSettingsStore } from '@/storage/local-settings';
 import { startOfLocalDay } from '@/stats/stats-service';
 import type { BehaviorEventRecord, CardRecord, ReviewLogRecord, SessionLogRecord } from '@/types';
 
 /**
- * 统计页渲染（工单 #42，测试缝①：页面 App 渲染）。
+ * 设置页学习统计面板渲染（工单 #42，测试缝①：面板渲染）。
  *
  * 断言用户可见的结构与文案：分区、Tab、指标值、空/非空状态与错误状态；
  * 统计口径由 stats-service.test.ts 覆盖，本文件只验证页面把同一口径的数据
@@ -105,7 +105,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('StatsApp — 学习统计页（工单 #42）', () => {
+describe('StatsPanel — 设置页学习统计（工单 #42）', () => {
   it('默认「今日」标签呈现概览、今日学习与当前学习卡状态', async () => {
     await seedDatabase({
       cards: [
@@ -159,10 +159,9 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
       ],
     });
 
-    render(<StatsApp />);
+    render(<StatsPanel />);
 
     const tablist = await screen.findByRole('tablist', { name: '统计分区' });
-    expect(screen.getByRole('heading', { level: 1, name: '学习统计' })).toBeInTheDocument();
     expect(within(tablist).getByRole('tab', { name: '今日' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -209,7 +208,7 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
   it('没有学习卡时显示空状态，且概览为零值', async () => {
     await seedDatabase({});
 
-    render(<StatsApp />);
+    render(<StatsPanel />);
 
     const cardStatus = await screen.findByRole('region', { name: '当前学习卡状态' });
     expect(within(cardStatus).getByText('还没有学习卡')).toBeInTheDocument();
@@ -217,6 +216,26 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
 
     const overview = screen.getByRole('region', { name: '概览' });
     expect(within(overview).getAllByText('0')).toHaveLength(4);
+  });
+
+  it('刷新后重新读取最新统计', async () => {
+    await seedDatabase({
+      cards: [makeCard({ id: 'card-w1', wordId: 'w1' })],
+      reviewLogs: [makeLog({ id: 'log-1', wordId: 'w1' })],
+    });
+
+    render(<StatsPanel />);
+
+    const overview = await screen.findByRole('region', { name: '概览' });
+    expect(within(overview).getAllByText('1').length).toBeGreaterThan(0);
+
+    await seedDatabase({});
+    fireEvent.click(screen.getByRole('button', { name: '刷新' }));
+
+    await waitFor(() => {
+      const updated = screen.getByRole('region', { name: '概览' });
+      expect(within(updated).getAllByText('0')).toHaveLength(4);
+    });
   });
 
   it('非空状态按阶段显示数量与占比进度', async () => {
@@ -229,7 +248,7 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
       ],
     });
 
-    render(<StatsApp />);
+    render(<StatsPanel />);
 
     const cardStatus = await screen.findByRole('region', { name: '当前学习卡状态' });
     expect(within(cardStatus).getByText('短期学习')).toBeInTheDocument();
@@ -268,7 +287,7 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
       ],
     });
 
-    render(<StatsApp loadWordLabels={async () => ({ w2: 'absorb' })} />);
+    render(<StatsPanel loadWordLabels={async () => ({ w2: 'absorb' })} />);
 
     fireEvent.click(await screen.findByRole('tab', { name: '趋势' }));
 
@@ -314,7 +333,7 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
   it('周对比没有完成题目时正确率显示为无样本', async () => {
     await seedDatabase({});
 
-    render(<StatsApp />);
+    render(<StatsPanel />);
     fireEvent.click(await screen.findByRole('tab', { name: '趋势' }));
 
     const panel = screen.getByRole('tabpanel', { name: '趋势' });
@@ -336,7 +355,7 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
       ],
     });
 
-    render(<StatsApp />);
+    render(<StatsPanel />);
 
     fireEvent.click(await screen.findByRole('tab', { name: '网站' }));
 
@@ -354,7 +373,7 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
     const availableIndexedDB = globalThis.indexedDB;
     vi.stubGlobal('indexedDB', undefined);
 
-    render(<StatsApp />);
+    render(<StatsPanel />);
 
     expect(await screen.findByText(/加载失败：/)).toBeInTheDocument();
     vi.stubGlobal('indexedDB', availableIndexedDB);

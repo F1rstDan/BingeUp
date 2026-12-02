@@ -1,34 +1,32 @@
 /**
- * 统计页样式（工单 #42 完整迁移）。
+ * 学习统计面板样式（工单 #42；2026-12-02 并入设置页）。
  *
- * 只保留本页布局职责；颜色、圆角与间距一律使用 island 基础模块的语义别名
- * （--island-* → animal-island-ui 的 --animal-*）。旧蓝粉样式已在本页清零，
- * 全局旧令牌的删除仍属工单 #46。
+ * 只保留统计分区自身的布局职责；颜色、圆角与间距一律使用 island 基础模块的
+ * 语义别名（--island-* → animal-island-ui 的 --animal-*）。
  */
 
-html,
-body {
-  min-width: 320px;
-  min-height: 100vh;
-  color: var(--island-text-color);
-  background: var(--island-bg-color);
-  font-family: var(--island-font-family);
-  font-size: 14px;
+.bingeup-stats {
+  display: grid;
+  gap: var(--island-space-md);
+  min-width: 0;
 }
 
-.island-page.bingeup-stats {
-  width: min(100% - 40px, 760px);
-  margin: 0 auto;
-  padding: 42px 0 64px;
-  gap: 20px;
+.bingeup-stats-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--island-space-sm);
 }
 
-.bingeup-stats h1 {
+.bingeup-stats-caption {
   margin: 0;
-  color: var(--island-text-color);
-  font-size: 30px;
-  font-weight: 800;
-  letter-spacing: 0.01em;
+  color: var(--island-text-color-secondary);
+  line-height: 1.6;
+}
+
+.bingeup-stats-toolbar .bingeup-stats-caption {
+  flex: 1 1 220px;
 }
 
 .bingeup-stats-state-card,
@@ -117,9 +115,11 @@ body {
 }
 
 .bingeup-stats-row-value {
+  min-width: 0;
   color: var(--island-text-color);
   font-weight: 700;
   text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .bingeup-stats-trend-stack {
@@ -227,10 +227,58 @@ body {
   gap: 6px;
 }
 
-@media (max-width: 560px) {
-  .island-page.bingeup-stats {
-    width: min(100% - 28px, 760px);
-    padding-top: 28px;
+/* ─── 设置页内窄视口适配 ─────────────────────────────────── */
+
+@media (max-width: 540px) {
+  .bingeup-stats-toolbar {
+    align-items: flex-start;
+  }
+
+  .bingeup-stats-tabs > [role='tablist'] {
+    gap: 2px;
+    padding: 8px;
+  }
+
+  .bingeup-stats-tabs [role='tab'] {
+    flex: 1;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px 6px;
+    font-size: 13px;
+  }
+
+  .bingeup-stats-tabs > [role='tabpanel'] {
+    padding: 16px;
+  }
+
+  .bingeup-stats-panel {
+    gap: 16px;
+  }
+
+  .bingeup-stats-row {
+    align-items: flex-start;
+  }
+
+  .bingeup-stats-row-value {
+    max-width: 68%;
+  }
+
+  .bingeup-stats-trend-row,
+  .bingeup-stats-progress-row {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .bingeup-stats-trend-row .bingeup-stats-row-value,
+  .bingeup-stats-progress-row .bingeup-stats-row-value {
+    max-width: none;
+    text-align: left;
+  }
+
+  .bingeup-stats-progress-row .bingeup-stats-progress {
+    width: 100%;
+    max-width: none;
   }
 
   .bingeup-stats-comparison {

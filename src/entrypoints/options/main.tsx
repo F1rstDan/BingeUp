@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import 'animal-island-ui/style';
 import { OptionsApp } from '@/ui/options/OptionsApp';
 import '@/ui/styles/base.css';
+import '@/ui/stats/stats.css';
 import './options.css';
 
 /**
