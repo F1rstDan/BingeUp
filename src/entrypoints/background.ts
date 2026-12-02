@@ -43,6 +43,7 @@ const ISOLATION_ALLOWED_NON_GET_MESSAGES = new Set<string>([
 ]);
 
 function isAllowedDuringIsolation(type: unknown): boolean {
+  if (import.meta.env.DEV && type === 'DEV_SEED_SCENARIO') return true;
   return (
     typeof type === 'string' &&
     (type.startsWith('GET_') || ISOLATION_ALLOWED_NON_GET_MESSAGES.has(type))
@@ -194,6 +195,32 @@ export default defineBackground(() => {
           if (isDevExtensionMessage(message)) {
             const db = await getDatabase();
             const store = new LocalSettingsStore(db);
+            if (message.type === 'DEV_SEED_SCENARIO') {
+              const started = await beginRecoveryOperation('import');
+              let seeded = false;
+              try {
+                const result = await handleDevExtensionMessage(message, { db, store });
+                seeded = true;
+                const archiveSaved = await resetRecoverySnapshot(store, 'import', {
+                  retainIsolation: true,
+                });
+                if (archiveSaved) {
+                  await completeRecoveryOperation(started.token);
+                  sendResponse(result);
+                } else {
+                  await suspendRecoveryOperation(started.token);
+                  sendResponse(withBackupWarning(result));
+                }
+              } catch (error) {
+                if (seeded) {
+                  await suspendRecoveryOperation(started.token);
+                } else {
+                  await abandonRecoveryOperation(started.token, { clearIsolation: !isolated });
+                }
+                throw error;
+              }
+              return;
+            }
             const result = await handleDevExtensionMessage(message, { db, store });
             sendResponse(
               (await savePendingRecoverySnapshot(store)) ? result : withBackupWarning(result),

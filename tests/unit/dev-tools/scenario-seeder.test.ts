@@ -133,11 +133,12 @@ describe('开发场景数据', () => {
         id: 'keep-settings',
         value: 'keep',
       });
-      expect(await readStorageMeta(db)).toMatchObject({
+      const afterSeed = await readStorageMeta(db);
+      expect(afterSeed).toMatchObject({
         revision: beforeSeed.revision + 1,
-        generation: beforeSeed.generation,
         pendingBackup: true,
       });
+      expect(afterSeed.generation).not.toBe(beforeSeed.generation);
     } finally {
       db.close();
     }

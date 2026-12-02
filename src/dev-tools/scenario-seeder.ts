@@ -115,7 +115,7 @@ function replaceLearningProgress(db: IDBDatabase, data: DevScenarioSeed): Promis
       STORES.behaviorEvents,
     ]);
     try {
-      markStorageMetaChanged(tx);
+      markStorageMetaChanged(tx, { rotateGeneration: true });
       for (const [storeName, records] of [
         [STORES.cards, data.cards],
         [STORES.reviewLogs, data.reviewLogs],
