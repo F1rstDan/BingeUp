@@ -102,6 +102,11 @@ function parseCooldownMinutes(value: string): number[] | null {
   return minutes.every((minute) => Number.isFinite(minute) && minute > 0) ? minutes : null;
 }
 
+function settingsSnapshot(settings: AppSettings, cooldownInput: string): string {
+  const cooldowns = parseCooldownMinutes(cooldownInput) ?? cooldownInput.trim();
+  return JSON.stringify([settings, cooldowns]);
+}
+
 function useSpeechVoices(): SpeechSynthesisVoice[] {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   useEffect(() => {
@@ -120,6 +125,7 @@ function useSpeechVoices(): SpeechSynthesisVoice[] {
 export function OptionsApp(): JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [cooldownInput, setCooldownInput] = useState('');
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [sites, setSites] = useState<SiteEntry[]>([]);
   const [activeTab, setActiveTab] = useState<OptionsTab>('learning');
   const [siteInput, setSiteInput] = useState('');
@@ -163,8 +169,10 @@ export function OptionsApp(): JSX.Element {
           hasHostPermission: await hasExactHttpsPermission(entry.hostname),
         })),
       );
+      const nextCooldownInput = appSettings.consecutiveSkipCooldowns.join(', ');
       setSettings(appSettings);
-      setCooldownInput(appSettings.consecutiveSkipCooldowns.join(', '));
+      setCooldownInput(nextCooldownInput);
+      setSavedSnapshot(settingsSnapshot(appSettings, nextCooldownInput));
       setSites(sitesWithPermissions);
       setError(null);
       return true;
@@ -181,6 +189,21 @@ export function OptionsApp(): JSX.Element {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const hasUnsavedChanges =
+    settings !== null &&
+    savedSnapshot !== null &&
+    settingsSnapshot(settings, cooldownInput) !== savedSnapshot;
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return undefined;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges]);
 
   const refreshDiagnostics = useCallback(async () => {
     const requestId = ++diagnosticsRequestId.current;
@@ -577,9 +600,15 @@ export function OptionsApp(): JSX.Element {
           查看学习统计
         </Button>
         <div className="bingeup-learning-save-actions">
+          {hasUnsavedChanges && (
+            <Tag size="small" variant="soft" color="app-yellow">
+              有未保存的修改
+            </Tag>
+          )}
           <Button onClick={requestReset}>恢复默认</Button>
           <Button
             type="primary"
+            disabled={!hasUnsavedChanges}
             onClick={() => {
               const consecutiveSkipCooldowns = parseCooldownMinutes(cooldownInput);
               if (consecutiveSkipCooldowns === null) {
