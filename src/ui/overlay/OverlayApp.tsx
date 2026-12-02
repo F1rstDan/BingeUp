@@ -44,7 +44,10 @@ function focusableElements(container: HTMLElement | null): HTMLElement[] {
     container.querySelectorAll<HTMLElement>(
       'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
     ),
-  ).filter((element) => element.closest('[inert]') === null);
+  ).filter((element) => {
+    if (element.closest('[inert], [hidden], [aria-hidden="true"]') !== null) return false;
+    return typeof element.checkVisibility !== 'function' || element.checkVisibility();
+  });
 }
 
 interface OverlayAppProps {
@@ -218,6 +221,11 @@ export function OverlayApp({ item, onAction, isContinuous, previousResult }: Ove
         }
         const first = focusables[0]!;
         const last = focusables[focusables.length - 1]!;
+        if (origin === overlayRef.current || !overlayRef.current?.contains(origin)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+          return;
+        }
         if (origin === last && !e.shiftKey) {
           e.preventDefault();
           first.focus();

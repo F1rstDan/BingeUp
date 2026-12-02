@@ -741,6 +741,45 @@ describe('OverlayApp — 快捷键', () => {
       expect(last).toHaveFocus();
     });
 
+    it('焦点在题卡外时按 Tab 会被拉回题卡', () => {
+      renderOverlay({ kind: 'question', question: QUESTION });
+      const dialog = screen.getByRole('dialog');
+      const first = within(dialog)
+        .getAllByRole('button')
+        .find((button) => !button.hasAttribute('disabled'))!;
+      const outside = document.createElement('button');
+      document.body.appendChild(outside);
+      outside.focus();
+
+      expect(fireEvent.keyDown(outside, { key: 'Tab', cancelable: true })).toBe(false);
+      expect(first).toHaveFocus();
+
+      fireEvent.keyDown(outside, { key: 'Tab', shiftKey: true, cancelable: true });
+      const last = within(dialog)
+        .getAllByRole('button')
+        .filter((button) => !button.hasAttribute('disabled'))
+        .at(-1)!;
+      expect(last).toHaveFocus();
+      outside.remove();
+    });
+
+    it('隐藏按钮不参与焦点循环', () => {
+      renderOverlay({ kind: 'question', question: QUESTION });
+      const dialog = screen.getByRole('dialog');
+      const focusables = within(dialog)
+        .getAllByRole('button')
+        .filter((button) => !button.hasAttribute('disabled'));
+      const first = focusables[0]!;
+      const last = focusables.at(-1)!;
+      const hidden = document.createElement('button');
+      hidden.setAttribute('aria-hidden', 'true');
+      dialog.appendChild(hidden);
+
+      last.focus();
+      fireEvent.keyDown(last, { key: 'Tab', cancelable: true });
+      expect(first).toHaveFocus();
+    });
+
     it('焦点在选项上按 Enter 交给按钮处理，不提交答案', () => {
       const onAction = renderOverlay({ kind: 'question', question: QUESTION });
       pressKey('1');
