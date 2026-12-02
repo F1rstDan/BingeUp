@@ -231,6 +231,12 @@ body {
   min-width: 120px;
 }
 
+.bingeup-stats-weak-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--island-space-sm);
+}
+
 /* ─── 周对比 ─────────────────────────────────────────────── */
 
 .bingeup-stats-comparison {

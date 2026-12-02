@@ -154,6 +154,35 @@ describe('StatsService — Issue #26 可信指标', () => {
     ]);
   });
 
+  it('按累计错题次数生成薄弱词排序', () => {
+    const stats = makeService().computeStats(
+      [],
+      [
+        makeLog({ id: 'wrong-a', wordId: 'w-a', isCorrect: false, reviewedAt: NOW - 3000 }),
+        makeLog({ id: 'wrong-b', wordId: 'w-b', isCorrect: false, reviewedAt: NOW - 1000 }),
+        makeLog({
+          id: 'wrong-a-2',
+          wordId: 'w-a',
+          isCorrect: false,
+          reviewedAt: NOW - 2000,
+          selectedAnswer: '错误答案',
+        }),
+        makeLog({ id: 'right-a', wordId: 'w-a', isCorrect: true, reviewedAt: NOW }),
+      ],
+      [],
+    );
+
+    expect(stats.weakWords).toEqual([
+      {
+        wordId: 'w-a',
+        wrongCount: 2,
+        lastWrongAt: NOW - 2000,
+        lastWrongAnswer: '错误答案',
+      },
+      { wordId: 'w-b', wrongCount: 1, lastWrongAt: NOW - 1000, lastWrongAnswer: '放弃' },
+    ]);
+  });
+
   it('五分钟内恢复的暂停不计，持续五分钟的暂停计一次', () => {
     const stats = makeService().computeStats(
       [],

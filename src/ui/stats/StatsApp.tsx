@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button, Card, Progress, Tabs, Tag, Title, type TagColor } from 'animal-island-ui';
 import type { LearningStats, QuestionType } from '@/types';
 import { StatsService } from '@/stats/stats-service';
+import { loadDictionaryWordLabels } from '@/dictionary/word-labels';
 import { CardRepository } from '@/storage/repositories/card-repository';
 import { ReviewLogRepository } from '@/storage/repositories/review-log-repository';
 import { SessionLogRepository } from '@/storage/repositories/session-log-repository';
@@ -50,8 +51,21 @@ function formatChartDay(dayStart: number, isToday: boolean): string {
   return `${new Date(dayStart).getDate()}`;
 }
 
-export function StatsApp(): JSX.Element {
+function openWrongWords(): void {
+  void chrome.tabs.create({
+    url: chrome.runtime.getURL('/dictionary.html?progress=wrong'),
+  });
+}
+
+export interface StatsAppProps {
+  loadWordLabels?: (wordIds: readonly string[]) => Promise<Record<string, string>>;
+}
+
+export function StatsApp({
+  loadWordLabels = loadDictionaryWordLabels,
+}: StatsAppProps = {}): JSX.Element {
   const [stats, setStats] = useState<LearningStats | null>(null);
+  const [weakWordLabels, setWeakWordLabels] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
@@ -78,6 +92,16 @@ export function StatsApp(): JSX.Element {
           Object.fromEntries(sites.map(({ hostname, settings }) => [hostname, settings.enabled])),
         );
         if (!cancelled) setStats(result);
+        if (result.weakWords.length > 0) {
+          try {
+            const labels = await loadWordLabels(result.weakWords.map((word) => word.wordId));
+            if (!cancelled) setWeakWordLabels(labels);
+          } catch {
+            if (!cancelled) setWeakWordLabels({});
+          }
+        } else if (!cancelled) {
+          setWeakWordLabels({});
+        }
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
       }
@@ -85,7 +109,7 @@ export function StatsApp(): JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [loadAttempt]);
+  }, [loadAttempt, loadWordLabels]);
 
   if (error !== null) {
     return (
@@ -378,6 +402,32 @@ export function StatsApp(): JSX.Element {
                 </div>
               ))}
             </Card>
+          </IslandSection>
+
+          <IslandSection title="最常错的词">
+            {stats.weakWords.length === 0 ? (
+              <Card type="dashed" className="bingeup-stats-empty">
+                <p className="bingeup-stats-row-label">还没有错题记录</p>
+              </Card>
+            ) : (
+              <Card className="bingeup-stats-detail">
+                {stats.weakWords.slice(0, 5).map((word, index) => (
+                  <div className="bingeup-stats-row" key={word.wordId}>
+                    <span className="bingeup-stats-row-label">
+                      {index + 1}. {weakWordLabels[word.wordId] ?? word.wordId}
+                    </span>
+                    <Tag size="small" color="app-red">
+                      累计错 {word.wrongCount} 次
+                    </Tag>
+                  </div>
+                ))}
+                <div className="bingeup-stats-weak-actions">
+                  <Button type="text" size="small" onClick={openWrongWords}>
+                    在词库查看全部错词
+                  </Button>
+                </div>
+              </Card>
+            )}
           </IslandSection>
         </div>
       ),

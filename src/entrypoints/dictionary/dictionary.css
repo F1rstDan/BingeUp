@@ -74,6 +74,45 @@ body {
   font-size: 13px;
 }
 
+.bingeup-dictionary-detail-progress {
+  display: grid;
+  gap: var(--island-space-sm);
+  padding-bottom: var(--island-space-md);
+  border-bottom: 1px dashed var(--island-border-color-light);
+}
+
+.bingeup-dictionary-detail-progress p {
+  margin: 0;
+  color: var(--island-text-color-secondary);
+}
+
+.bingeup-dictionary-detail-progress-row {
+  display: flex;
+  justify-content: center;
+}
+
+.bingeup-dictionary-detail-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.bingeup-dictionary-detail-facts > div {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  gap: var(--island-space-sm);
+}
+
+.bingeup-dictionary-detail-facts dt {
+  color: var(--island-text-color-secondary);
+}
+
+.bingeup-dictionary-detail-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .bingeup-dictionary-study-row {
   display: flex;
   flex-wrap: wrap;

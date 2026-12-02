@@ -1,6 +1,7 @@
 import type { CardRecord, CardStage, DeckRecord, ReviewLogRecord, WordRecord } from '@/types';
 import { BuiltInWordBank } from '@/dictionary/built-in-word-bank';
 import { BUILT_IN_DECKS } from '@/dictionary/built-in/decks';
+import { summarizeWordErrors } from '@/learning/word-error-summary';
 import { openDatabase } from '@/storage/database';
 import { CardRepository } from '@/storage/repositories/card-repository';
 import { ReviewLogRepository } from '@/storage/repositories/review-log-repository';
@@ -80,20 +81,9 @@ function buildProgressByWordId(
   logs: readonly ReviewLogRecord[],
   now: number,
 ): Record<string, DictionaryWordProgress> {
-  const wrongByWordId = new Map<
-    string,
-    { count: number; lastWrongAt?: number; lastWrongAnswer?: string }
-  >();
-  for (const log of logs) {
-    if (log.isCorrect) continue;
-    const current = wrongByWordId.get(log.wordId) ?? { count: 0 };
-    current.count += 1;
-    if (current.lastWrongAt === undefined || log.reviewedAt >= current.lastWrongAt) {
-      current.lastWrongAt = log.reviewedAt;
-      current.lastWrongAnswer = log.selectedAnswer;
-    }
-    wrongByWordId.set(log.wordId, current);
-  }
+  const wrongByWordId = new Map(
+    summarizeWordErrors(logs).map((summary) => [summary.wordId, summary]),
+  );
 
   return Object.fromEntries(
     cards.map((card) => {
@@ -104,7 +94,7 @@ function buildProgressByWordId(
           stage: card.stage,
           nextReviewAt: card.nextReviewAt,
           due: card.nextReviewAt !== undefined && card.nextReviewAt <= now,
-          wrongCount: wrong?.count ?? 0,
+          wrongCount: wrong?.wrongCount ?? 0,
           lastWrongAt: wrong?.lastWrongAt,
           lastWrongAnswer: wrong?.lastWrongAnswer,
         },

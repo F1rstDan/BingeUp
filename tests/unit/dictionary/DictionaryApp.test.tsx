@@ -63,6 +63,7 @@ const DATA: DictionaryBrowserData = {
 
 describe('DictionaryApp', () => {
   afterEach(() => {
+    window.history.replaceState(null, '', '/');
     vi.unstubAllGlobals();
   });
 
@@ -90,6 +91,10 @@ describe('DictionaryApp', () => {
     expect(within(dialog).getByRole('heading', { name: 'abandon' })).toBeInTheDocument();
     expect(dialog).toHaveTextContent('They had to abandon the car.');
     expect(dialog).toHaveTextContent('放任');
+    expect(dialog).toHaveTextContent('长期复习');
+    expect(dialog).toHaveTextContent('待复习');
+    expect(dialog).toHaveTextContent('累计错题2 次');
+    expect(dialog).toHaveTextContent('最近错答阅读理解');
 
     fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -129,17 +134,31 @@ describe('DictionaryApp', () => {
 
   it('有待复习词时可以打开独立学习页', async () => {
     const createTab = vi.fn();
+    const setScope = vi.fn(async (_value: Record<string, unknown>) => undefined);
     vi.stubGlobal('chrome', {
       tabs: { create: createTab },
       runtime: { getURL: (path: string) => `chrome-extension://test${path}` },
+      storage: { session: { set: setScope } },
     });
     render(<DictionaryApp loadData={async () => DATA} />);
 
     fireEvent.click(await screen.findByRole('button', { name: '开始复习' }));
 
-    expect(createTab).toHaveBeenCalledWith({
-      url: 'chrome-extension://test/study.html',
+    await waitFor(() => {
+      expect(createTab).toHaveBeenCalledWith({
+        url: expect.stringMatching(/^chrome-extension:\/\/test\/study\.html\?scope=/),
+      });
     });
+    const stored = setScope.mock.calls[0]?.[0] as Record<string, { wordIds: string[] }> | undefined;
+    expect(stored?.['bingeup-study-scope']?.wordIds).toEqual(['w-abandon', 'w-able']);
+  });
+
+  it('可从错词链接直接打开错词筛选', async () => {
+    window.history.replaceState(null, '', '/?progress=wrong');
+    render(<DictionaryApp loadData={async () => DATA} />);
+
+    expect(await screen.findByRole('heading', { name: 'abandon' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'able' })).not.toBeInTheDocument();
   });
 
   it('加载失败后可以重试', async () => {

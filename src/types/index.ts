@@ -645,6 +645,14 @@ export interface QuestionTypePerformance extends ReviewPerformance {
   questionType: QuestionType;
 }
 
+/** 按单词聚合的历史错题摘要。 */
+export interface WordErrorSummary {
+  wordId: string;
+  wrongCount: number;
+  lastWrongAt?: number;
+  lastWrongAnswer?: string;
+}
+
 export interface DailyMetricPoint {
   dayStart: number;
   naturalCompletedQuestions: number;
@@ -706,6 +714,8 @@ export interface LearningStats {
   weekComparison: WeekComparison;
   /** 按题型拆分的全期表现。 */
   questionTypePerformance: QuestionTypePerformance[];
+  /** 历史上答错次数最多的单词。 */
+  weakWords: WordErrorSummary[];
 }
 
 /** 存档读取诊断中的记录数量。 */

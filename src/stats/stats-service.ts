@@ -11,6 +11,7 @@ import type {
   QuestionType,
 } from '@/types';
 import type { PopupLearningStats } from '@/messaging/messages';
+import { summarizeWordErrors } from '@/learning/word-error-summary';
 
 /**
  * 本地学习统计服务（Issue #12）。
@@ -129,6 +130,7 @@ export class StatsService {
         questionType,
         ...this.computeReviewPerformance(logs.filter((log) => log.questionType === questionType)),
       })),
+      weakWords: summarizeWordErrors(logs).slice(0, 10),
     };
   }
 

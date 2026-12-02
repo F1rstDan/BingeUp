@@ -257,7 +257,7 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
       ],
     });
 
-    render(<StatsApp />);
+    render(<StatsApp loadWordLabels={async () => ({ w2: 'absorb' })} />);
 
     fireEvent.click(await screen.findByRole('tab', { name: '趋势' }));
 
@@ -291,6 +291,10 @@ describe('StatsApp — 学习统计页（工单 #42）', () => {
     expect(
       within(typePerformance).getByRole('progressbar', { name: '拼写正确率' }),
     ).toHaveAttribute('aria-valuetext', '暂无样本');
+
+    const weakWords = within(panel).getByRole('region', { name: '最常错的词' });
+    expect(within(weakWords).getByText('1. absorb')).toBeInTheDocument();
+    expect(within(weakWords).getByText('累计错 1 次')).toBeInTheDocument();
   });
 
   it('周对比没有完成题目时正确率显示为无样本', async () => {

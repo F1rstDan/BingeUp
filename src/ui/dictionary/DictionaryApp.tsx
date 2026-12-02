@@ -24,6 +24,7 @@ import { FeedbackLink } from '@/ui/FeedbackLink';
 import { HugeIcon } from '@/ui/icons/HugeIcon';
 import { IslandPage } from '@/ui/island';
 import { WordSummary } from '@/ui/overlay/WordSummary';
+import { saveStudyScope } from '@/study/study-scope';
 import type { CardStage } from '@/types';
 
 const PAGE_SIZE = 24;
@@ -62,6 +63,23 @@ const STAGE_COLORS: Record<CardStage, TagColor> = {
   'self-reported-known': 'app-yellow',
 };
 
+function initialProgressFilter(): DictionaryProgressFilter {
+  const requested = new URLSearchParams(window.location.search).get('progress');
+  return PROGRESS_OPTIONS.some((option) => option.key === requested)
+    ? (requested as DictionaryProgressFilter)
+    : 'all';
+}
+
+function formatDateTime(value: number): string {
+  return new Date(value).toLocaleString('zh-CN', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
 function decksFor(word: DictionaryBrowserWord): { id: string; name: string }[] {
   return word.deckIds.flatMap((deckId) => {
     const deck = BUILT_IN_DECKS.find((candidate) => candidate.id === deckId);
@@ -69,8 +87,11 @@ function decksFor(word: DictionaryBrowserWord): { id: string; name: string }[] {
   });
 }
 
-function openStudyPage(): void {
-  void chrome.tabs.create({ url: chrome.runtime.getURL('/study.html') });
+async function openStudyPage(wordIds?: readonly string[]): Promise<void> {
+  const scopeId = wordIds === undefined ? null : await saveStudyScope(wordIds);
+  const path =
+    scopeId === null ? '/study.html' : `/study.html?scope=${encodeURIComponent(scopeId)}`;
+  await chrome.tabs.create({ url: chrome.runtime.getURL(path) });
 }
 
 function WordProgressTags({ progress }: { progress: DictionaryWordProgress }): JSX.Element {
@@ -148,7 +169,8 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
   const [deckId, setDeckId] = useState(ALL_DECKS);
-  const [progressFilter, setProgressFilter] = useState<DictionaryProgressFilter>('all');
+  const [progressFilter, setProgressFilter] =
+    useState<DictionaryProgressFilter>(initialProgressFilter);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<DictionaryBrowserWord | null>(null);
   const wordOwnerId = useId();
@@ -176,6 +198,9 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
         : filterDictionaryWords(data.words, query, deckId, progressFilter, data.progressByWordId),
     [data, deckId, progressFilter, query],
   );
+  const filteredDueCount = filteredWords.filter(
+    (word) => data?.progressByWordId[word.id]?.due === true,
+  ).length;
   const deckWords = useMemo(
     () =>
       data === null
@@ -188,6 +213,8 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
   const wrongCount = deckWords.filter(
     (word) => (data?.progressByWordId[word.id]?.wrongCount ?? 0) > 0,
   ).length;
+  const selectedProgress =
+    selected === null || data === null ? undefined : data.progressByWordId[selected.id];
   const progressOptions = PROGRESS_OPTIONS.map((option) => {
     if (!data?.progressAvailable || option.key === 'all') return option;
     const count =
@@ -293,10 +320,16 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
                 : '按常用程度排列'}
             </span>
           </div>
-          {data.progressAvailable && dueCount > 0 && (
+          {data.progressAvailable && filteredDueCount > 0 && (
             <div className="bingeup-dictionary-study-row">
-              <span>有 {dueCount.toLocaleString('zh-CN')} 个待复习词，可以现在集中复习。</span>
-              <Button type="primary" size="small" onClick={openStudyPage}>
+              <span>
+                当前筛选有 {filteredDueCount.toLocaleString('zh-CN')} 个待复习词，可以现在集中复习。
+              </span>
+              <Button
+                type="primary"
+                size="small"
+                onClick={() => void openStudyPage(filteredWords.map((word) => word.id))}
+              >
                 开始复习
               </Button>
             </div>
@@ -346,7 +379,7 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
 
       <FeedbackLink />
 
-      {selected !== null && (
+      {selected !== null && data !== null && (
         <Modal
           open
           variant="game"
@@ -356,6 +389,42 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
           footer={<Button onClick={() => setSelected(null)}>关闭</Button>}
         >
           <div className="bingeup-dictionary-detail">
+            <section className="bingeup-dictionary-detail-progress" aria-label="个人学习状态">
+              {!data.progressAvailable ? (
+                <p>学习状态暂时无法读取。</p>
+              ) : selectedProgress === undefined ? (
+                <p>尚未学习这个词。</p>
+              ) : (
+                <>
+                  <div className="bingeup-dictionary-detail-progress-row">
+                    <WordProgressTags progress={selectedProgress} />
+                  </div>
+                  <dl className="bingeup-dictionary-detail-facts">
+                    <div>
+                      <dt>下次复习</dt>
+                      <dd>
+                        {selectedProgress.nextReviewAt === undefined
+                          ? '未安排'
+                          : formatDateTime(selectedProgress.nextReviewAt)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>累计错题</dt>
+                      <dd>{selectedProgress.wrongCount} 次</dd>
+                    </div>
+                    {selectedProgress.lastWrongAt !== undefined && (
+                      <div>
+                        <dt>最近错答</dt>
+                        <dd>
+                          {selectedProgress.lastWrongAnswer ?? '未记录'} ·{' '}
+                          {formatDateTime(selectedProgress.lastWrongAt)}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </>
+              )}
+            </section>
             <WordSummary
               key={selected.id}
               ownerId={`${wordOwnerId}:${selected.id}`}
