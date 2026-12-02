@@ -153,6 +153,30 @@ describe('DictionaryApp', () => {
     expect(stored?.['bingeup-study-scope']?.wordIds).toEqual(['w-abandon', 'w-able']);
   });
 
+  it('可以按当前筛选导出 Anki TSV', async () => {
+    const NativeURL = globalThis.URL;
+    const createObjectURL = vi.fn((_blob: Blob) => 'blob:tsv');
+    const revokeObjectURL = vi.fn();
+    class TestURL extends NativeURL {}
+    Object.defineProperties(TestURL, {
+      createObjectURL: { value: createObjectURL },
+      revokeObjectURL: { value: revokeObjectURL },
+    });
+    vi.stubGlobal('URL', TestURL);
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    render(<DictionaryApp loadData={async () => DATA} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '导出当前筛选' }));
+
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(createObjectURL.mock.calls[0]![0]).toBeInstanceOf(Blob);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:tsv');
+    click.mockRestore();
+  });
+
   it('可从错词链接直接打开错词筛选', async () => {
     window.history.replaceState(null, '', '/?progress=wrong');
     render(<DictionaryApp loadData={async () => DATA} />);

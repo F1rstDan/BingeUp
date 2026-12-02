@@ -69,4 +69,18 @@ test.describe('内置词库', () => {
     await page.close();
     await control.close();
   });
+
+  test('可按当前筛选导出 Anki TSV', async ({ context, extensionId }) => {
+    const page = await context.newPage();
+    await page.goto(pageUrl(extensionId, 'dictionary.html'));
+    await expect(page.getByLabel('搜索词库')).toBeEnabled({ timeout: 20_000 });
+    await page.getByLabel('搜索词库').fill('abandon');
+
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: '导出当前筛选' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^bingeup-words-\d{4}-\d{2}-\d{2}\.tsv$/);
+
+    await page.close();
+  });
 });

@@ -19,6 +19,7 @@ import {
   type DictionaryProgressFilter,
   type DictionaryWordProgress,
 } from '@/dictionary/browser-data';
+import { buildDictionaryTsv } from '@/dictionary/anki-export';
 import { BUILT_IN_DECKS } from '@/dictionary/built-in/decks';
 import { FeedbackLink } from '@/ui/FeedbackLink';
 import { HugeIcon } from '@/ui/icons/HugeIcon';
@@ -92,6 +93,20 @@ async function openStudyPage(wordIds?: readonly string[]): Promise<void> {
   const path =
     scopeId === null ? '/study.html' : `/study.html?scope=${encodeURIComponent(scopeId)}`;
   await chrome.tabs.create({ url: chrome.runtime.getURL(path) });
+}
+
+function downloadDictionaryTsv(
+  words: readonly DictionaryBrowserWord[],
+  data: DictionaryBrowserData,
+): void {
+  const tsv = buildDictionaryTsv(words, data.progressByWordId);
+  const blob = new Blob([tsv], { type: 'text/tab-separated-values;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `bingeup-words-${new Date().toLocaleDateString('sv-SE')}.tsv`;
+  anchor.click();
+  URL.revokeObjectURL(url);
 }
 
 function WordProgressTags({ progress }: { progress: DictionaryWordProgress }): JSX.Element {
@@ -319,6 +334,16 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
                 ? `找到 ${filteredWords.length.toLocaleString('zh-CN')} 个词条`
                 : '按常用程度排列'}
             </span>
+            {filteredWords.length > 0 && (
+              <Button
+                type="text"
+                size="small"
+                title="按当前筛选导出 Anki 文本导入文件"
+                onClick={() => downloadDictionaryTsv(filteredWords, data)}
+              >
+                导出当前筛选
+              </Button>
+            )}
           </div>
           {data.progressAvailable && filteredDueCount > 0 && (
             <div className="bingeup-dictionary-study-row">
