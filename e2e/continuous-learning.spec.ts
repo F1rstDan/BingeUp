@@ -53,7 +53,12 @@ async function sendToContent(
   );
 }
 
-async function currentCard(page: Page): Promise<{ text: string; kind: 'new-word' | 'question' }> {
+interface CardSnapshot {
+  text: string;
+  kind: 'new-word' | 'question';
+}
+
+async function currentCard(page: Page): Promise<CardSnapshot> {
   return page.evaluate(() => {
     const shadow = document.getElementById('bingeup-overlay-host')?.shadowRoot;
     if (!shadow) throw new Error('学习题卡未显示');
@@ -92,6 +97,15 @@ async function selectFirstOption(page: Page): Promise<void> {
 
 async function waitForCardKind(page: Page, kind: 'new-word' | 'question') {
   await expect.poll(async () => (await currentCard(page)).kind).toBe(kind);
+}
+
+async function waitForCardChange(page: Page, previous: CardSnapshot): Promise<void> {
+  await expect
+    .poll(async () => {
+      const card = await currentCard(page);
+      return card.text !== previous.text || card.kind !== previous.kind;
+    })
+    .toBe(true);
 }
 
 test.describe('连续学习新词后答题', () => {
@@ -173,22 +187,26 @@ test.describe('连续学习新词后答题', () => {
     const shownWords: string[] = [];
     for (let index = 0; index < 2; index += 1) {
       await waitForCardKind(page, 'new-word');
-      shownWords.push((await currentCard(page)).text);
+      const card = await currentCard(page);
+      shownWords.push(card.text);
       await clickOverlayButton(page, '学到了，继续');
+      await waitForCardChange(page, card);
     }
 
     await waitForCardKind(page, 'question');
-    expect((await currentCard(page)).text).toBe('abandon');
+    const abandonCard = await currentCard(page);
+    expect(abandonCard.text).toBe('abandon');
     await selectFirstOption(page);
     await clickOverlayButton(page, '提交并继续');
 
-    await waitForCardKind(page, 'question');
-    expect((await currentCard(page)).text).toBe(shownWords[0]);
+    await waitForCardChange(page, abandonCard);
+    const firstShownQuestion = await currentCard(page);
+    expect(firstShownQuestion.text).toBe(shownWords[0]);
     await expect(page.locator('#bingeup-learning-feedback-notice')).toHaveCount(0);
 
     await selectFirstOption(page);
     await clickOverlayButton(page, '提交并继续');
-    await waitForCardKind(page, 'question');
+    await waitForCardChange(page, firstShownQuestion);
     expect((await currentCard(page)).text).toBe(shownWords[1]);
     await expect(page.locator('#bingeup-learning-feedback-notice')).toHaveCount(0);
 
