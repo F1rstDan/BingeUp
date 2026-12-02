@@ -426,7 +426,7 @@ body {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .bingeup-options .bingeup-tabs [role='tab'] {
+  .bingeup-options .bingeup-tabs > [role='tablist'] [role='tab'] {
     justify-content: center;
   }
 
@@ -474,7 +474,7 @@ body {
     gap: 2px;
     padding: 8px;
   }
-  .bingeup-options .bingeup-tabs [role='tab'] {
+  .bingeup-options .bingeup-tabs > [role='tablist'] [role='tab'] {
     gap: 4px;
     padding: 8px;
     font-size: 13px;

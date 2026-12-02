@@ -11,22 +11,9 @@
   min-width: 0;
 }
 
-.bingeup-stats-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--island-space-sm);
-}
-
-.bingeup-stats-caption {
-  margin: 0;
-  color: var(--island-text-color-secondary);
-  line-height: 1.6;
-}
-
-.bingeup-stats-toolbar .bingeup-stats-caption {
-  flex: 1 1 220px;
+.bingeup-stats-tabs-shell {
+  position: relative;
+  min-width: 0;
 }
 
 .bingeup-stats-state-card,
@@ -61,6 +48,21 @@
 .bingeup-stats-tabs button:focus-visible {
   outline: 3px solid var(--island-warning-color);
   outline-offset: 2px;
+}
+
+.bingeup-stats-tabs [role='tab'] {
+  white-space: nowrap;
+}
+
+.bingeup-stats-tabs > [role='tablist'] {
+  padding-right: 104px;
+}
+
+.bingeup-stats-refresh {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
 }
 
 /* ─── 概览指标 ───────────────────────────────────────────── */
@@ -230,25 +232,29 @@
 /* ─── 设置页内窄视口适配 ─────────────────────────────────── */
 
 @media (max-width: 540px) {
-  .bingeup-stats-toolbar {
-    align-items: flex-start;
-  }
-
   .bingeup-stats-tabs > [role='tablist'] {
     gap: 2px;
     padding: 8px;
+    padding-right: 64px;
   }
 
   .bingeup-stats-tabs [role='tab'] {
     flex: 1;
     justify-content: center;
     gap: 4px;
-    padding: 8px 6px;
+    padding: 8px 4px;
     font-size: 13px;
   }
 
   .bingeup-stats-tabs > [role='tabpanel'] {
     padding: 16px;
+  }
+
+  .bingeup-stats-refresh {
+    top: 8px;
+    right: 8px;
+    padding-right: 10px;
+    padding-left: 10px;
   }
 
   .bingeup-stats-panel {

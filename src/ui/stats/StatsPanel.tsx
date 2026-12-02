@@ -472,13 +472,17 @@ export function StatsPanel({
 
   return (
     <div className="bingeup-stats">
-      <div className="bingeup-stats-toolbar">
-        <p className="bingeup-stats-caption">统计按本机学习记录实时计算；数据变化后可刷新。</p>
-        <Button size="small" disabled={refreshing} onClick={reload}>
-          {refreshing ? '刷新中…' : '刷新'}
+      <div className="bingeup-stats-tabs-shell">
+        <Button
+          className="bingeup-stats-refresh"
+          size="small"
+          disabled={refreshing}
+          onClick={reload}
+        >
+          刷新
         </Button>
+        <Tabs className="bingeup-stats-tabs" aria-label="统计分区" items={tabsItems} />
       </div>
-      <Tabs className="bingeup-stats-tabs" aria-label="统计分区" items={tabsItems} />
     </div>
   );
 }

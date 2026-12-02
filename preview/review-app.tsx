@@ -17,7 +17,6 @@ import { OnboardingApp } from '@/ui/onboarding/OnboardingApp';
 import { DictionaryApp } from '@/ui/dictionary/DictionaryApp';
 import { OptionsApp } from '@/ui/options/OptionsApp';
 import { PopupApp } from '@/ui/popup/PopupApp';
-import { StatsPanel } from '@/ui/stats/StatsPanel';
 import type { CorrectionResult, LearningItem, OverlayAction, SubmissionResult } from '@/types';
 
 import { grantPreviewOrigin, revokePreviewOrigin, setActiveTabScenario } from './chrome-shim';
@@ -39,7 +38,7 @@ import { clearStatsDemoData, seedStatsDemoData } from './stats-fixtures';
  *
  * 目标：在普通网页环境里逐块查看迁移后的全部界面并留批注。所有界面都使用真实
  * 组件与真实样式：
- * - Popup / Options / Stats / Onboarding：真实 App 组件 + 各自入口 CSS，隔离在
+ * - Popup / Options（含学习统计）/ Onboarding：真实 App 组件 + 各自入口 CSS，隔离在
  *   独立 ShadowRoot 内（页面之间类名相同但布局不同，避免互相覆盖）；
  * - 视频遮罩：复刻 overlay-controller 的 Shadow DOM 挂载与样式管线；
  * - 启用提示 / 答题反馈提示 / 播放恢复提示：调用真实入口函数（同一 Shadow 管线）。
@@ -103,21 +102,6 @@ const BILIBILI_TAB = { id: 101, url: 'https://www.bilibili.com/video/BV1xx411c7m
 
 /** DevTools 是懒加载模块，它的 CSS 不会进入 popup.css；预览需显式注入同一个 ShadowRoot。 */
 const POPUP_PREVIEW_CSS = popupCss + '\n' + devToolsCss;
-
-/** 统计面板在预览站单独展示时补页面留白；样式必须随 ShadowRoot 一起注入。 */
-const STATS_PREVIEW_CSS = `
-  .preview-stats-shell {
-    width: min(100% - 40px, 760px);
-    margin: 0 auto;
-    padding: 32px 0 40px;
-  }
-  @media (max-width: 540px) {
-    .preview-stats-shell {
-      width: min(100% - 28px, 760px);
-      padding-top: 24px;
-    }
-  }
-`;
 
 const POPUP_STATES: Array<{
   id: PopupStateId;
@@ -208,29 +192,11 @@ function PopupStage(): JSX.Element {
   );
 }
 
-// ─── 设置页 / 统计面板 / 引导页 ──────────────────────────────
-
-function OptionsStage(): JSX.Element {
-  return (
-    <PreviewCard
-      title="设置页"
-      hint="学习设置 / 学习统计 / 网站管理 / 数据管理四个标签可交互；危险操作打开原版 Modal 二次确认"
-    >
-      <div className="preview-browser-frame">
-        <ShadowFrame
-          pageCss={statsCss + '\n' + optionsCss}
-          canvasClassName="preview-canvas preview-canvas-page"
-        >
-          <OptionsApp />
-        </ShadowFrame>
-      </div>
-    </PreviewCard>
-  );
-}
-
 type StatsMode = 'populated' | 'empty';
 
-function StatsStage(): JSX.Element {
+// ─── 设置页（含学习统计）/ 引导页 ────────────────────────────
+
+function OptionsStage(): JSX.Element {
   const [mode, setMode] = useState<StatsMode>('populated');
   const [attempt, setAttempt] = useState(0);
   const [scenario, setScenario] = useState<PreviewLearningScenario>(() => getPreviewDevScenario());
@@ -270,8 +236,8 @@ function StatsStage(): JSX.Element {
 
   return (
     <PreviewCard
-      title="学习统计（设置页内）"
-      hint="真实 IndexedDB 数据链路：Popup 开发工具的“模拟学习历史”会同步切换这里的数据"
+      title="设置页"
+      hint="学习设置 / 学习统计 / 网站管理 / 数据管理四个标签可交互；统计演示数据可切换非空与空态"
       actions={
         <div className="preview-switch">
           <Button
@@ -302,12 +268,10 @@ function StatsStage(): JSX.Element {
         {status === 'ready' && (
           <ShadowFrame
             key={`${mode}-${attempt}`}
-            pageCss={statsCss + '\n' + STATS_PREVIEW_CSS}
+            pageCss={statsCss + '\n' + optionsCss}
             canvasClassName="preview-canvas preview-canvas-page"
           >
-            <div className="preview-stats-shell">
-              <StatsPanel />
-            </div>
+            <OptionsApp />
           </ShadowFrame>
         )}
       </div>
@@ -748,22 +712,14 @@ export function ReviewApp(): JSX.Element {
       <Section
         id="options"
         title="2 · 设置页"
-        description="真实 OptionsApp：学习设置 / 网站管理 / 数据管理可切换；保存、恢复默认、删除网站、清除数据均可交互（写入 mock 状态）。"
+        description="真实 OptionsApp：学习设置 / 学习统计 / 网站管理 / 数据管理可切换；统计支持非空与空态演示，其他危险操作打开原版 Modal。"
       >
         <OptionsStage />
       </Section>
 
       <Section
-        id="stats"
-        title="3 · 学习统计（设置页内）"
-        description="真实 StatsPanel + 真实 IndexedDB 链路：非空态写入 7 张学习卡与两周复习日志，空态清空数据仓库。"
-      >
-        <StatsStage />
-      </Section>
-
-      <Section
         id="dictionary"
-        title="4 · 内置词库"
+        title="3 · 内置词库"
         description="真实 DictionaryApp + 随包词库：输入英文或中文搜索，打开详情查看完整词条与本地朗读。"
       >
         <DictionaryStage />
@@ -771,7 +727,7 @@ export function ReviewApp(): JSX.Element {
 
       <Section
         id="onboarding"
-        title="5 · 安装引导"
+        title="4 · 安装引导"
         description="真实 OnboardingApp：选择页可交互；完成页由预览脚本自动点击「完成引导」后展示（按钮「关闭」在预览页不生效）。"
       >
         <div className="preview-grid preview-grid--two">
@@ -781,7 +737,7 @@ export function ReviewApp(): JSX.Element {
 
       <Section
         id="overlay"
-        title="6 · 视频遮罩（Shadow DOM）"
+        title="5 · 视频遮罩（Shadow DOM）"
         description="复刻 overlay-controller 的挂载与样式管线；每个遮罩可切换标准与视口回退两种形态，动作会记录在下方。"
       >
         <OverlayStages />
@@ -789,7 +745,7 @@ export function ReviewApp(): JSX.Element {
 
       <Section
         id="notices"
-        title="7 · 附属提示"
+        title="6 · 附属提示"
         description="直接调用内容脚本的真实入口：答题反馈显示为右下角非模态提示，不遮挡或阻断页面操作；启用和播放恢复提示也显示在页面角落。"
       >
         <NoticesStage />
