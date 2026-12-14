@@ -123,6 +123,13 @@ export function OnboardingApp(): JSX.Element {
               ? '已启用所选网站。请访问对应视频页面，刷新后即可开始学习。'
               : '未选择任何网站。之后可在 Popup 面板中随时启用。'}
           </p>
+          <Button
+            type="primary"
+            size="large"
+            onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL('/study.html') })}
+          >
+            打开独立学习页
+          </Button>
           <Button size="large" onClick={() => window.close()}>
             关闭
           </Button>
