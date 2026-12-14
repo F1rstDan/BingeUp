@@ -1,5 +1,6 @@
 import type {
   MultipleChoiceQuestion,
+  PrimarySense,
   QuestionExplanation,
   SenseQuestionPlan,
   SpellingQuestion,
@@ -72,11 +73,20 @@ function senseAt(word: WordRecord, senseIndex: number): ResolvedSense {
   return sense;
 }
 
+function hasCompleteExample(sense: ResolvedSense): sense is PrimarySense {
+  return Boolean(sense.exampleSentence && sense.exampleTranslation && sense.surfaceFormInExample);
+}
+
 function explanationFor(word: WordRecord, senseIndex: number): QuestionExplanation {
   const sense = senseAt(word, senseIndex);
   const additionalPrimarySenses = word.additionalPrimarySenses?.filter(
     (_item, index) => index + 1 !== senseIndex,
   );
+  // 首义保存在词条本身；轮到其他义项时，详情仍按词库顺序列出剩余主释义。
+  if (senseIndex > 0 && additionalPrimarySenses) {
+    const first = senseAt(word, 0);
+    if (hasCompleteExample(first)) additionalPrimarySenses.unshift(first);
+  }
   return {
     word: word.word,
     phonetic: word.phonetic,
