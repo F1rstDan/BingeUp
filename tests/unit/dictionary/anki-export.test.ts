@@ -9,7 +9,16 @@ function makeWord(overrides: Partial<DictionaryBrowserWord> = {}): DictionaryBro
     lemma: 'abandon',
     phonetic: '/əˈbændən/',
     partOfSpeech: ['v.'],
-    coreMeaningZh: ['放弃', '遗弃'],
+    coreMeaningZh: ['放弃'],
+    additionalPrimarySenses: [
+      {
+        partOfSpeech: 'v.',
+        meaningZh: '遗弃',
+        exampleSentence: 'They found an abandoned puppy near the road.',
+        exampleTranslation: '他们在路边发现了一只被遗弃的小狗。',
+        surfaceFormInExample: 'abandoned',
+      },
+    ],
     exampleSentence: 'They had to abandon the car.',
     exampleTranslation: '他们不得不弃车。',
     definitionEn: 'to leave something behind',
@@ -36,6 +45,18 @@ describe('buildDictionaryTsv', () => {
     expect(tsv).toBe(
       'abandon\t/əˈbændən/\t放弃；遗弃\tThey had to abandon the car.\t他们不得不弃车。\t2',
     );
+  });
+
+  it('单义词仍导出原释义，未学习时保留空的第六列', () => {
+    const tsv = buildDictionaryTsv([makeWord({ additionalPrimarySenses: undefined })], {});
+    expect(tsv.split('\t')).toEqual([
+      'abandon',
+      '/əˈbændən/',
+      '放弃',
+      'They had to abandon the car.',
+      '他们不得不弃车。',
+      '',
+    ]);
   });
 
   it('清理字段里的制表符和换行，避免导入时错列', () => {

@@ -12,10 +12,12 @@ export function buildDictionaryTsv(
   return words
     .map((word) => {
       const progress = progressByWordId[word.id];
+      const additionalMeanings =
+        word.additionalPrimarySenses?.map((sense) => sense.meaningZh) ?? [];
       return [
         word.word,
         word.phonetic,
-        word.coreMeaningZh.join('；'),
+        [...word.coreMeaningZh, ...additionalMeanings].join('；'),
         word.exampleSentence,
         word.exampleTranslation,
         progress === undefined || progress.wrongCount === 0 ? '' : String(progress.wrongCount),
