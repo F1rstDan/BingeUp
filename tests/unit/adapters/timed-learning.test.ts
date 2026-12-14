@@ -655,6 +655,55 @@ describe('TimedLearningAdapter — 长视频定时学习（Issue #24）', () => 
       expect(events[1]?.video).toBe(harness.video);
     });
 
+    it('主视频在离屏时恢复，重新确认同一节点后采用实际恢复时刻', async () => {
+      const harness = makeHarness();
+      const events: VideoChangeEvent[] = [];
+      harness.observe((event) => events.push(event));
+      harness.emitBase();
+      harness.enable(10);
+      harness.advance(585_000);
+      await harness.tick();
+
+      harness.setHasVideo(false);
+      harness.advance(10_000);
+      harness.video.dispatchEvent(new Event('play'));
+      harness.advance(5_000);
+      await harness.tick();
+      expect(events).toHaveLength(1);
+
+      harness.setHasVideo(true);
+      harness.advance(585_000);
+      await harness.tick();
+      expect(events).toHaveLength(1);
+
+      harness.advance(10_000);
+      await harness.tick();
+      expect(events[1]?.video).toBe(harness.video);
+    });
+
+    it.each(['replacement', 'ad'])('丢弃离屏时不能用于重置计时的播放（%s）', async (reason) => {
+      const harness = makeHarness();
+      const events: VideoChangeEvent[] = [];
+      harness.observe((event) => events.push(event));
+      harness.emitBase();
+      harness.enable(10);
+      harness.advance(585_000);
+      await harness.tick();
+
+      harness.setHasVideo(false);
+      harness.setIsAd(reason === 'ad');
+      harness.advance(10_000);
+      harness.video.dispatchEvent(new Event('play'));
+      const active = reason === 'replacement' ? makeHarness().video : harness.video;
+      harness.replaceVideo(active);
+      harness.setHasVideo(true);
+      harness.setIsAd(false);
+      harness.advance(5_000);
+      await harness.tick();
+
+      expect(events[1]?.video).toBe(active);
+    });
+
     it('广告本身播放但主视频未重新播放时，保留之前的计时基准', async () => {
       const harness = makeHarness();
       const events: VideoChangeEvent[] = [];
