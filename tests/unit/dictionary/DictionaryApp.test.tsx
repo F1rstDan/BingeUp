@@ -185,6 +185,31 @@ describe('DictionaryApp', () => {
     expect(screen.queryByRole('heading', { name: 'able' })).not.toBeInTheDocument();
   });
 
+  it('从错词链接进入但进度不可读时，可检索全部词条，恢复后重新筛选错词', async () => {
+    window.history.replaceState(null, '', '/?progress=wrong');
+    const unavailable = { ...DATA, progressAvailable: false, progressByWordId: {} };
+    const { rerender } = render(<DictionaryApp loadData={async () => unavailable} />);
+
+    expect(await screen.findByText('学习状态暂时无法读取，仍可浏览全部词条。')).toBeInTheDocument();
+    const filter = screen.getByRole('combobox', { name: '筛选学习状态' });
+    expect(filter).toHaveAttribute('aria-disabled', 'true');
+    expect(filter).toHaveTextContent('全部学习状态');
+    expect(screen.getByRole('heading', { name: 'abandon' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'able' })).toBeInTheDocument();
+
+    const search = screen.getByLabelText('搜索词库');
+    fireEvent.change(search, { target: { value: '能够' } });
+    expect(screen.queryByRole('heading', { name: 'abandon' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'able' })).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: '' } });
+
+    rerender(<DictionaryApp loadData={async () => DATA} />);
+    expect(await screen.findByText('错词 (1)')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'abandon' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'able' })).not.toBeInTheDocument();
+    expect(window.location.search).toBe('?progress=wrong');
+  });
+
   it('加载失败后可以重试', async () => {
     const loadData = vi
       .fn()

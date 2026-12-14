@@ -184,8 +184,9 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
   const [deckId, setDeckId] = useState(ALL_DECKS);
-  const [progressFilter, setProgressFilter] =
+  const [requestedProgressFilter, setRequestedProgressFilter] =
     useState<DictionaryProgressFilter>(initialProgressFilter);
+  const progressFilter = data?.progressAvailable ? requestedProgressFilter : 'all';
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<DictionaryBrowserWord | null>(null);
   const wordOwnerId = useId();
@@ -255,7 +256,7 @@ export function DictionaryApp({ loadData = loadDictionaryBrowserData }: Dictiona
     setPage(1);
   };
   const changeProgress = (value: string): void => {
-    setProgressFilter(value as DictionaryProgressFilter);
+    setRequestedProgressFilter(value as DictionaryProgressFilter);
     setPage(1);
   };
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
