@@ -122,6 +122,32 @@ describe('getYouTubeVideoIdentity — 身份提取', () => {
   it('watch 缺少 v 参数 → null', () => {
     expect(getYouTubeVideoIdentity(`${YT_ORIGIN}/watch?t=120s`)).toBeNull();
   });
+
+  it.each([
+    'https://[',
+    '/results?search_query=test&v=someoneelse',
+    '/@somecreator?next=/shorts/abcdef12345',
+    '/feed/trending#/live/jNQXAC9IVRw',
+    '/watch#?v=abcdef12345',
+    '/watch?v=abcdef12345.extra',
+  ])('非播放地址或无效参数不产生视频身份：%s', (path) => {
+    expect(getYouTubeVideoIdentity(path)).toBeNull();
+  });
+
+  it('播放列表中的普通视频支持尾斜杠和任意查询参数顺序', () => {
+    expect(
+      getYouTubeVideoIdentity('https://www.youtube.com/watch/?list=abc&v=k9-q_A77tUc&index=3'),
+    ).toBe('yt:watch:k9-q_A77tUc');
+  });
+
+  it('Shorts 和直播使用路径身份，不受其他 v 参数影响', () => {
+    expect(
+      getYouTubeVideoIdentity('https://www.youtube.com/shorts/abcdef12345/?v=someoneelse'),
+    ).toBe('yt:shorts:abcdef12345');
+    expect(getYouTubeVideoIdentity('https://m.youtube.com/live/jNQXAC9IVRw/?v=someoneelse')).toBe(
+      'yt:live:jNQXAC9IVRw',
+    );
+  });
 });
 
 describe('YouTubeAdapter.matches', () => {
@@ -310,6 +336,11 @@ describe('YouTubeAdapter — 广告/预览/直播识别', () => {
     const adapter = new YouTubeAdapter();
 
     expect(adapter.isLivePage()).toBe(false);
+  });
+
+  it('普通视频链接参数里的直播地址不会把当前视频误判为直播', () => {
+    navigateTo('/watch?v=dQw4w9WgXcQ&next=/live/jNQXAC9IVRw');
+    expect(new YouTubeAdapter().isLivePage()).toBe(false);
   });
 });
 
