@@ -115,6 +115,16 @@ function settingsSnapshot(settings: AppSettings, cooldownInput: string): string 
   return JSON.stringify([settings, cooldowns]);
 }
 
+async function readSiteEntries(): Promise<SiteEntry[]> {
+  const { sites } = await messageClient.listSites();
+  return Promise.all(
+    sites.map(async (entry) => ({
+      ...entry,
+      hasHostPermission: await hasExactHttpsPermission(entry.hostname),
+    })),
+  );
+}
+
 function useSpeechVoices(): SpeechSynthesisVoice[] {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   useEffect(() => {
@@ -150,6 +160,7 @@ export function OptionsApp(): JSX.Element {
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const diagnosticsRequestId = useRef(0);
+  const siteRequestId = useRef(0);
   const speechVoices = useSpeechVoices();
 
   useEffect(() => {
@@ -181,23 +192,36 @@ export function OptionsApp(): JSX.Element {
 
   const dismissNotice = useCallback(() => setNotice(null), []);
 
-  const load = useCallback(async () => {
+  // 网站操作单独刷新列表，避免覆盖另一个分区尚未保存的学习设置。
+  const refreshSites = useCallback(async () => {
+    const requestId = ++siteRequestId.current;
     try {
-      const [appSettings, siteList] = await Promise.all([
+      const entries = await readSiteEntries();
+      if (requestId !== siteRequestId.current) return false;
+      setSites(entries);
+      return true;
+    } catch (e) {
+      if (requestId === siteRequestId.current) {
+        showNotice(
+          `网站列表刷新失败，当前状态未确认：${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
+      return false;
+    }
+  }, [showNotice]);
+
+  const load = useCallback(async () => {
+    const requestId = ++siteRequestId.current;
+    try {
+      const [appSettings, sitesWithPermissions] = await Promise.all([
         messageClient.getAppSettings(),
-        messageClient.listSites(),
+        readSiteEntries(),
       ]);
-      const sitesWithPermissions = await Promise.all(
-        siteList.sites.map(async (entry) => ({
-          ...entry,
-          hasHostPermission: await hasExactHttpsPermission(entry.hostname),
-        })),
-      );
       const nextCooldownInput = appSettings.consecutiveSkipCooldowns.join(', ');
       setSettings(appSettings);
       setCooldownInput(nextCooldownInput);
       setSavedSnapshot(settingsSnapshot(appSettings, nextCooldownInput));
-      setSites(sitesWithPermissions);
+      if (requestId === siteRequestId.current) setSites(sitesWithPermissions);
       setError(null);
       return true;
     } catch (e) {
@@ -325,10 +349,10 @@ export function OptionsApp(): JSX.Element {
         title: '删除网站',
         message: `确定要删除 ${entry.hostname} 吗？这会移除网站设置；自定义网站的访问权限也会释放。学习进度不会删除。`,
         okLabel: '删除',
-        onConfirm: () => void handleRemoveSite(entry.hostname, load, showNotice),
+        onConfirm: () => void handleRemoveSite(entry.hostname, refreshSites, showNotice),
       });
     },
-    [load, showNotice],
+    [refreshSites, showNotice],
   );
 
   const requestImport = useCallback(
@@ -650,7 +674,7 @@ export function OptionsApp(): JSX.Element {
           className="bingeup-site-add"
           onSubmit={(event) => {
             event.preventDefault();
-            void handleAddWebsite(siteInput, load, setSiteInput, setSiteAdding, showNotice);
+            void handleAddWebsite(siteInput, refreshSites, setSiteInput, setSiteAdding, showNotice);
           }}
         >
           <label className="bingeup-field-label" htmlFor="bingeup-site-address">
@@ -679,9 +703,9 @@ export function OptionsApp(): JSX.Element {
             <SiteRow
               key={entry.hostname}
               entry={entry}
-              onEnabledChange={() => void handleSiteEnabledChange(entry, load, showNotice)}
+              onEnabledChange={() => void handleSiteEnabledChange(entry, refreshSites, showNotice)}
               onTriggersChange={(triggers) =>
-                void handleSiteTriggersChange(entry.hostname, triggers, load, showNotice)
+                void handleSiteTriggersChange(entry.hostname, triggers, refreshSites, showNotice)
               }
               onRemove={() => requestRemoveSite(entry)}
             />
@@ -1338,13 +1362,13 @@ async function handleReset(
 
 async function handleSiteEnabledChange(
   entry: SiteEntry,
-  onReload: () => Promise<unknown>,
+  onReload: () => Promise<boolean>,
   onNotice: (msg: string | null) => void,
 ): Promise<void> {
   try {
     await messageClient.setSiteEnabled(entry.hostname, !entry.settings.enabled);
+    if (!(await onReload())) return;
     onNotice(`${entry.settings.enabled ? '已关闭' : '已开启'}网站 ${entry.hostname}`);
-    await onReload();
   } catch (error) {
     onNotice(`网站状态更新失败：${error instanceof Error ? error.message : String(error)}`);
   }
@@ -1353,12 +1377,12 @@ async function handleSiteEnabledChange(
 async function handleSiteTriggersChange(
   hostname: string,
   triggers: Pick<SiteSettings, 'pageLoadTrigger' | 'scrollTrigger'>,
-  onReload: () => Promise<unknown>,
+  onReload: () => Promise<boolean>,
   onNotice: (msg: string | null) => void,
 ): Promise<void> {
   try {
     await messageClient.updateSiteTriggers(hostname, triggers);
-    await onReload();
+    if (!(await onReload())) return;
     onNotice(`已保存网站 ${hostname} 的触发设置`);
   } catch (error) {
     onNotice(`触发设置保存失败：${error instanceof Error ? error.message : String(error)}`);
@@ -1367,12 +1391,12 @@ async function handleSiteTriggersChange(
 
 async function handleRemoveSite(
   hostname: string,
-  onReload: () => Promise<unknown>,
+  onReload: () => Promise<boolean>,
   onNotice: (msg: string | null) => void,
 ): Promise<void> {
   try {
     await messageClient.removeSite(hostname);
-    await onReload();
+    if (!(await onReload())) return;
     onNotice(`已删除网站 ${hostname}`);
   } catch (e) {
     onNotice(`删除失败：${e instanceof Error ? e.message : String(e)}`);
@@ -1381,7 +1405,7 @@ async function handleRemoveSite(
 
 async function handleAddWebsite(
   input: string,
-  onReload: () => Promise<unknown>,
+  onReload: () => Promise<boolean>,
   onInputChange: (value: string) => void,
   onAddingChange: (adding: boolean) => void,
   onNotice: (msg: string | null) => void,
@@ -1394,7 +1418,7 @@ async function handleAddWebsite(
       return;
     }
     onInputChange('');
-    await onReload();
+    if (!(await onReload())) return;
     if (result.status === 'already-enabled') {
       onNotice(`网站 ${result.hostname} 已启用`);
     } else if (result.status === 'permission-restored') {

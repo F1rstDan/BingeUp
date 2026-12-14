@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { OptionsApp } from '@/ui/options/OptionsApp';
 import { DEFAULT_SETTINGS } from '@/settings/defaults';
 import type { AppSettings, StorageDiagnostics } from '@/types';
@@ -818,6 +818,68 @@ describe('OptionsApp — Issue #10', () => {
 
     expect(screen.getByText('页面加载触发')).toBeInTheDocument();
     expect(screen.getByText('滚动触发')).toBeInTheDocument();
+  });
+
+  it('刷新网站列表时保留学习设置草稿，不自动保存', async () => {
+    mocks.listSites.mockResolvedValueOnce(SAMPLE_SITES).mockResolvedValueOnce({
+      sites: SAMPLE_SITES.sites.map((entry) => ({
+        ...entry,
+        settings: { ...entry.settings, enabled: false },
+      })),
+    });
+    await renderOptionsAndOpenTab('学习设置');
+    fireEvent.change(screen.getByRole('spinbutton', { name: '每日新词上限' }), {
+      target: { value: '17' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /连续跳过降频/ }), {
+      target: { value: '7， 12，' },
+    });
+    fireEvent.click(screen.getByRole('tab', { name: '网站管理' }));
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 bilibili.com' }));
+    expect(await screen.findByRole('switch', { name: '开启 bilibili.com' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: '学习设置' }));
+    expect(screen.getByRole('spinbutton', { name: '每日新词上限' })).toHaveValue(17);
+    expect(screen.getByRole('textbox', { name: /连续跳过降频/ })).toHaveValue('7， 12，');
+    expect(screen.getByText('有未保存的修改')).toBeInTheDocument();
+    expect(mocks.setAppSettings).not.toHaveBeenCalled();
+    expect(mocks.getAppSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('已修改网站但刷新失败时提示状态未确认，且不丢失学习设置草稿', async () => {
+    mocks.listSites
+      .mockResolvedValueOnce(SAMPLE_SITES)
+      .mockRejectedValueOnce(new Error('读取失败'));
+    await renderOptionsAndOpenTab('学习设置');
+    fireEvent.change(screen.getByRole('spinbutton', { name: '每日新词上限' }), {
+      target: { value: '17' },
+    });
+    fireEvent.click(screen.getByRole('tab', { name: '网站管理' }));
+    fireEvent.click(screen.getByRole('switch', { name: '页面加载触发' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('网站列表刷新失败');
+    fireEvent.click(screen.getByRole('tab', { name: '学习设置' }));
+    expect(screen.getByRole('spinbutton', { name: '每日新词上限' })).toHaveValue(17);
+    expect(mocks.setAppSettings).not.toHaveBeenCalled();
+  });
+
+  it('较早发出的请求晚到时，不覆盖后一次网站刷新结果', async () => {
+    const slow = deferred<typeof SAMPLE_SITES>();
+    mocks.listSites
+      .mockResolvedValueOnce(SAMPLE_SITES)
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValueOnce({
+        sites: SAMPLE_SITES.sites.map((entry) => ({
+          ...entry,
+          settings: { ...entry.settings, enabled: false },
+        })),
+      });
+    await renderOptionsAndOpenTab('网站管理');
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 bilibili.com' }));
+    await waitFor(() => expect(mocks.listSites).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 example.com' }));
+    await screen.findByRole('switch', { name: '开启 example.com' });
+    await act(async () => slow.resolve(SAMPLE_SITES));
+    expect(screen.getByRole('switch', { name: '开启 example.com' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('已关闭网站 example.com');
   });
 
   it('已配置网站可以关闭并在保存后刷新状态', async () => {
