@@ -1380,6 +1380,138 @@ describe('OptionsApp — Issue #10', () => {
     expect(mocks.importData).toHaveBeenCalledWith(empty);
   });
 
+  function backupAt(exportedAt: number): ExportPayload {
+    return {
+      version: 1,
+      exportedAt,
+      authoritativeState: { appSettings: SAMPLE_SETTINGS, sites: {}, onboardingCompleted: true },
+      data: {
+        cards: [],
+        reviewLogs: [],
+        sessionLogs: [],
+        behaviorEvents: [],
+        words: [],
+        decks: [],
+      },
+    };
+  }
+
+  function selectBackup(file: File) {
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [file] } });
+  }
+
+  it('较早的备份读取较晚完成时，确认只导入最后选择的备份', async () => {
+    await renderOptionsAndOpenTab('数据管理');
+    const older = backupAt(1_700_000_000_000);
+    const latest = backupAt(1_700_000_100_000);
+    const firstRead = deferred<string>();
+    const firstFile = new File([], 'older.json');
+    vi.spyOn(firstFile, 'text').mockReturnValue(firstRead.promise);
+    mocks.importData.mockResolvedValue({ ok: true, errors: [], warnings: [] });
+
+    selectBackup(firstFile);
+    selectBackup(new File([JSON.stringify(latest)], 'latest.json'));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('latest.json');
+    await act(async () => firstRead.resolve(JSON.stringify(older)));
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('latest.json');
+    expect(dialog).not.toHaveTextContent('older.json');
+    expect(mocks.importData).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: '恢复数据' }));
+
+    expect(await screen.findByText('数据导入成功')).toBeInTheDocument();
+    expect(mocks.importData).toHaveBeenCalledExactlyOnceWith(latest);
+    expect(mocks.getAppSettings).toHaveBeenCalledTimes(2);
+  });
+
+  it('忽略过期的读取错误，不影响正在确认的备份', async () => {
+    await renderOptionsAndOpenTab('数据管理');
+    const firstRead = deferred<string>();
+    const firstFile = new File([], 'unreadable.json');
+    vi.spyOn(firstFile, 'text').mockReturnValue(firstRead.promise);
+    const latest = backupAt(1_700_000_100_000);
+
+    selectBackup(firstFile);
+    selectBackup(new File([JSON.stringify(latest)], 'latest.json'));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('latest.json');
+    await act(async () => firstRead.reject(new Error('旧备份读不到')));
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent('latest.json');
+    expect(mocks.importData).not.toHaveBeenCalled();
+  });
+
+  it('最新备份解析失败时，过期读取不能覆盖错误提示或打开确认', async () => {
+    await renderOptionsAndOpenTab('数据管理');
+    const firstRead = deferred<string>();
+    const firstFile = new File([], 'older.json');
+    vi.spyOn(firstFile, 'text').mockReturnValue(firstRead.promise);
+
+    selectBackup(firstFile);
+    selectBackup(new File(['{not-json'], 'broken.json'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('文件不是有效的 JSON');
+    await act(async () => firstRead.resolve(JSON.stringify(backupAt(1_700_000_000_000))));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('文件不是有效的 JSON');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.importData).not.toHaveBeenCalled();
+  });
+
+  it('取消最新备份时过期读取不会重开对话框，且仍可重选同一个文件', async () => {
+    await renderOptionsAndOpenTab('数据管理');
+    const firstRead = deferred<string>();
+    const firstFile = new File([], 'older.json');
+    vi.spyOn(firstFile, 'text').mockReturnValue(firstRead.promise);
+    const latestFile = new File([JSON.stringify(backupAt(1_700_000_100_000))], 'latest.json');
+
+    selectBackup(firstFile);
+    selectBackup(latestFile);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+    await act(async () => firstRead.resolve(JSON.stringify(backupAt(1_700_000_000_000))));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.importData).not.toHaveBeenCalled();
+
+    selectBackup(latestFile);
+    expect(await screen.findByRole('dialog')).toHaveTextContent('latest.json');
+    expect(mocks.importData).not.toHaveBeenCalled();
+  });
+
+  it('改选尚在读取的备份时，之前的备份不再可确认', async () => {
+    await renderOptionsAndOpenTab('数据管理');
+    const latestRead = deferred<string>();
+    const latestFile = new File([], 'latest.json');
+    vi.spyOn(latestFile, 'text').mockReturnValue(latestRead.promise);
+
+    selectBackup(new File([JSON.stringify(backupAt(1_700_000_000_000))], 'older.json'));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('older.json');
+    selectBackup(latestFile);
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await act(async () => latestRead.resolve(JSON.stringify(backupAt(1_700_000_100_000))));
+    expect(screen.getByRole('dialog')).toHaveTextContent('latest.json');
+    expect(mocks.importData).not.toHaveBeenCalled();
+  });
+
+  it('备份读取完成不覆盖已经打开的其他确认对话框', async () => {
+    await renderOptionsAndOpenTab('数据管理');
+    const read = deferred<string>();
+    const file = new File([], 'backup.json');
+    vi.spyOn(file, 'text').mockReturnValue(read.promise);
+
+    selectBackup(file);
+    fireEvent.click(screen.getByRole('button', { name: '清除学习进度' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('确定要清除所有学习进度吗');
+    await act(async () => read.resolve(JSON.stringify(backupAt(1_700_000_000_000))));
+
+    expect(screen.getByRole('dialog')).toHaveTextContent('确定要清除所有学习进度吗');
+    expect(mocks.importData).not.toHaveBeenCalled();
+    expect(mocks.clearLearningProgress).not.toHaveBeenCalled();
+  });
+
   it.each([null, { exportedAt: 1e30, data: {} }, { exportedAt: 0, data: { cards: 'not-array' } }])(
     '缺少有效日期或记录数组时不伪造备份摘要：%j',
     async (payload) => {

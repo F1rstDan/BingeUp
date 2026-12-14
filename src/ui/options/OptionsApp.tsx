@@ -71,6 +71,7 @@ interface LoadError {
 
 /** 危险数据操作的确认请求（原版 Modal 承载）。 */
 interface ConfirmRequest {
+  source?: 'backup-import';
   title: string;
   message: string;
   /** 确认按钮文案（动作名）。 */
@@ -159,6 +160,7 @@ export function OptionsApp(): JSX.Element {
   const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const importRequestId = useRef(0);
   const diagnosticsRequestId = useRef(0);
   const siteRequestId = useRef(0);
   const speechVoices = useSpeechVoices();
@@ -355,16 +357,54 @@ export function OptionsApp(): JSX.Element {
     [refreshSites, showNotice],
   );
 
-  const requestImport = useCallback(
-    (fileName: string, payload: unknown) => {
-      setConfirm({
-        title: '恢复本地数据',
-        message: `将使用“${fileName}”完整替换当前本地数据。${formatBackupSummary(payload)}。此操作无法撤销，建议先导出当前数据。是否继续？`,
-        okLabel: '恢复数据',
-        onConfirm: () => void handleImportData(payload, load, setImportFeedback, setImporting),
-      });
+  useEffect(
+    () => () => {
+      importRequestId.current += 1;
     },
-    [load],
+    [],
+  );
+
+  const handleImportFile = useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>) => {
+      const input = event.currentTarget;
+      const file = input.files?.[0];
+      if (file === undefined) return;
+      // 立即允许重选同一文件；旧读取不得重置新的文件选择。
+      input.value = '';
+      if (importing) return;
+      const requestId = ++importRequestId.current;
+      setImportFeedback(null);
+      setConfirm((current) => (current?.source === 'backup-import' ? null : current));
+      try {
+        const text = await file.text();
+        if (requestId !== importRequestId.current) return;
+        const payload: unknown = JSON.parse(text);
+        const request: ConfirmRequest = {
+          source: 'backup-import',
+          title: '恢复本地数据',
+          message: `将使用“${file.name}”完整替换当前本地数据。${formatBackupSummary(payload)}。此操作无法撤销，建议先导出当前数据。是否继续？`,
+          okLabel: '恢复数据',
+          onConfirm: () => {
+            if (requestId !== importRequestId.current) return;
+            importRequestId.current += 1;
+            void handleImportData(payload, load, setImportFeedback, setImporting);
+          },
+        };
+        setConfirm((current) =>
+          current === null || current.source === 'backup-import' ? request : current,
+        );
+      } catch (err) {
+        if (requestId !== importRequestId.current) return;
+        setImportFeedback({
+          tone: 'error',
+          text:
+            err instanceof SyntaxError
+              ? '导入失败：文件不是有效的 JSON'
+              : `导入失败：${err instanceof Error ? err.message : String(err)}`,
+        });
+      }
+    },
+    [importing, load],
   );
 
   const confirmModal = (
@@ -762,7 +802,7 @@ export function OptionsApp(): JSX.Element {
             type="file"
             accept="application/json"
             className="bingeup-file-input"
-            onChange={(e) => void handleImport(e, requestImport, setImportFeedback)}
+            onChange={(e) => void handleImportFile(e)}
           />
         </div>
         <p className="bingeup-hint">
@@ -1471,32 +1511,6 @@ async function handleExport(
     );
   } catch (e) {
     onNotice(`导出失败：${e instanceof Error ? e.message : String(e)}`);
-  }
-}
-
-async function handleImport(
-  e: React.ChangeEvent<HTMLInputElement>,
-  onConfirm: (fileName: string, payload: unknown) => void,
-  onFeedback: (feedback: ImportFeedback | null) => void,
-): Promise<void> {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  try {
-    const text = await file.text();
-    const payload = JSON.parse(text);
-    onFeedback(null);
-    onConfirm(file.name, payload);
-  } catch (err) {
-    onFeedback({
-      tone: 'error',
-      text:
-        err instanceof SyntaxError
-          ? '导入失败：文件不是有效的 JSON'
-          : `导入失败：${err instanceof Error ? err.message : String(err)}`,
-    });
-  } finally {
-    // 重置 input 以允许重复导入同一文件
-    e.target.value = '';
   }
 }
 
