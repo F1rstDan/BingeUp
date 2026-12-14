@@ -244,7 +244,9 @@ body {
 }
 
 .bingeup-confirm-message {
+  max-width: 100%;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .bingeup-file-input {

@@ -510,6 +510,32 @@ describe('ContentController — 核心闭环编排', () => {
       expect(overlay.openCalls).toBe(1);
     });
 
+    it('首次触发也遵守全局暂停，恢复后下一视频仍可跳过普通冷却', async () => {
+      const options = {
+        firstPending: true,
+        globallyPaused: true,
+        cooldown: { nextAllowedAt: NOW + 10_000, consecutiveSkipCount: 0 },
+      };
+      const { adapter, overlay, playback, learningService, siteState, cooldownStore } =
+        makeController(options);
+
+      adapter.emit('bv-1', {});
+      await flush();
+
+      expect(playback.pauseCalls).toBe(0);
+      expect(learningService.nextItemCalls).toBe(0);
+      expect(overlay.openCalls).toBe(0);
+      expect(siteState.firstQuestionPending).toBe(true);
+      expect(cooldownStore.recordCalls).toBe(0);
+
+      options.globallyPaused = false;
+      adapter.emit('bv-2', {});
+      await flush();
+
+      expect(playback.pauseCalls).toBe(1);
+      expect(overlay.openCalls).toBe(1);
+    });
+
     it('同一视频 identity 重复发出 → 只打开一次遮罩', async () => {
       const { adapter, overlay } = makeController();
 

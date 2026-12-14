@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BilibiliAdapter, getBilibiliVideoIdentity } from '@/adapters/bilibili';
 import type { VideoChangeEvent } from '@/types';
 
@@ -249,6 +249,21 @@ describe('BilibiliAdapter — 广告/预览/直播识别', () => {
     const adapter = new BilibiliAdapter();
 
     expect(adapter.isPreview(video)).toBe(false);
+  });
+
+  it('普通视频链接参数中的直播地址不会把当前视频误判为直播', () => {
+    navigateTo('/video/BV1abc12345?next=https://live.bilibili.com/12345');
+    expect(new BilibiliAdapter().isLivePage()).toBe(false);
+  });
+
+  it('直播首页保持直播分类，但不猜测房间身份', () => {
+    vi.stubGlobal('location', new URL('https://live.bilibili.com/'));
+    try {
+      expect(new BilibiliAdapter().isLivePage()).toBe(true);
+      expect(getBilibiliVideoIdentity()).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('直播页 → isLivePage=true', () => {

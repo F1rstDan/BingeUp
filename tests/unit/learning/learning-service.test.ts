@@ -19,6 +19,7 @@ import type {
   ReviewLogRecord,
   ReviewRating,
   SchedulerState,
+  SelfRatedLevel,
   SenseQuestionPlan,
   SpellingQuestion,
   SubmissionResult,
@@ -322,7 +323,7 @@ function makeService(
   let learningSettings = {
     dailyNewWordLimit: opts.dailyNewWordLimit ?? 5,
     selectedDeckId: DECK.id,
-    selfRatedLevel: 'intermediate' as const,
+    selfRatedLevel: 'intermediate' as SelfRatedLevel,
     spellingEnabled: true,
   };
   const clock = { now: () => now };
@@ -377,6 +378,39 @@ describe('LearningService — 候选新词展示（Issue #6 验收标准 1）', 
     expect(word.word).toBe('abandon');
     expect(word.coreMeaningZh).toEqual(['放弃；遗弃']);
     expect(word.exampleSentence).toBe('abandon example.');
+  });
+
+  it.each([
+    { level: 'beginner', near: 3, far: 4 },
+    { level: 'intermediate', near: 1, far: 4 },
+    { level: 'advanced', near: 2, far: 1 },
+  ] as const)('$level 普通和专项学习均按相邻难度回退', async ({ level, near, far }) => {
+    const { service, words, setLearningSettings } = makeService({ random: () => 0 });
+    setLearningSettings({ selfRatedLevel: level });
+    const wordDifficulties = { 'w-abandon': far, 'w-benefit': near };
+    const wordIds = Object.keys(wordDifficulties);
+    vi.spyOn(words, 'getDeck').mockResolvedValue({ ...DECK, wordIds, wordDifficulties });
+    vi.spyOn(words, 'sampleDeckWords').mockImplementation(
+      async ({ preferredDifficulty, excludeWordIds }) => {
+        const eligible = Object.entries(wordDifficulties)
+          .filter(
+            ([id, difficulty]) =>
+              preferredDifficulty.includes(difficulty) && !excludeWordIds.includes(id),
+          )
+          .map(([id]) => id);
+        return words.getWordsByIds(eligible);
+      },
+    );
+
+    for (const includedWordIds of [undefined, new Set(wordIds)]) {
+      const first = await service.getNextItem({ includedWordIds });
+      expect(presentationOf(first).word.id).toBe('w-benefit');
+      const next = await service.getNextItem({
+        includedWordIds,
+        excludedWordIds: new Set(['w-benefit']),
+      });
+      expect(presentationOf(next).word.id).toBe('w-abandon');
+    }
   });
 
   it('专项范围只从包含的词中选择新词', async () => {

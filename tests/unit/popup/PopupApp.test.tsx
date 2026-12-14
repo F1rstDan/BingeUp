@@ -147,6 +147,20 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
     expect(screen.queryByRole('alert', { name: '存档隔离' })).not.toBeInTheDocument();
   });
 
+  it('无活动标签时仍可独立学习，不申请网站权限或连接内容脚本', async () => {
+    const stub = installChromeStub(null);
+    render(<PopupApp />);
+    const error = await screen.findByText('无法获取当前标签页');
+    const card = error.closest('.bingeup-state-card');
+    if (!(card instanceof HTMLElement)) throw new Error('找不到标签页提示卡片');
+    expect(within(card).getByRole('button', { name: '重试' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '打开独立学习页' }));
+    expect(stub.tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://test-id/study.html' });
+    expect(stub.tabs.sendMessage).not.toHaveBeenCalled();
+    expect(stub.permissions.request).not.toHaveBeenCalled();
+    expect(getPopupData).not.toHaveBeenCalled();
+  });
+
   it('加载失败后可以直接重试', async () => {
     installChromeStub({ url: 'https://www.bilibili.com/', id: 1 });
     getPopupData.mockRejectedValueOnce(new Error('临时读取失败')).mockResolvedValueOnce({
@@ -164,6 +178,7 @@ describe('PopupApp — 状态显示（Issue #9 AC3/AC5）', () => {
     render(<PopupApp />);
 
     const error = await screen.findByText('加载失败：临时读取失败');
+    expect(screen.queryByRole('button', { name: '打开独立学习页' })).not.toBeInTheDocument();
     const errorCard = error.closest('.bingeup-state-card');
     if (!(errorCard instanceof HTMLElement)) throw new Error('找不到加载失败卡片');
     fireEvent.click(within(errorCard).getByRole('button', { name: '重试' }));

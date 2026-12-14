@@ -336,7 +336,36 @@ describe('多主释义固定题组运行时', () => {
       usageTipZh: '常用于 with abandon 这一搭配。',
     });
     expect(question.explanation.additionalPrimarySenses).toEqual([
+      {
+        partOfSpeech: 'v.',
+        meaningZh: '放弃',
+        exampleSentence: MULTI_SENSE_WORD.exampleSentence,
+        exampleTranslation: MULTI_SENSE_WORD.exampleTranslation,
+        surfaceFormInExample: 'abandoned',
+        definitionEn: MULTI_SENSE_WORD.definitionEn,
+        collocations: MULTI_SENSE_WORD.collocations,
+        usageTipZh: MULTI_SENSE_WORD.usageTipZh,
+      },
       MULTI_SENSE_WORD.additionalPrimarySenses![1],
+    ]);
+  });
+
+  it('双义词轮换后保留另一个主释义，且不改变原词条', async () => {
+    const { plan } = await planFixture();
+    const target = {
+      ...MULTI_SENSE_WORD,
+      additionalPrimarySenses: MULTI_SENSE_WORD.additionalPrimarySenses!.slice(0, 1),
+    };
+    const second = generatePlannedSpelling(target, plan, 'card-1', 1);
+    const first = generatePlannedSpelling(target, plan, 'card-1', 0);
+
+    expect(second.explanation.meanings).toEqual(['放任；无拘无束']);
+    expect(second.explanation.additionalPrimarySenses?.map((sense) => sense.meaningZh)).toEqual([
+      '放弃',
+    ]);
+    expect(first.explanation.meanings).toEqual(['放弃']);
+    expect(first.explanation.additionalPrimarySenses).toEqual([
+      MULTI_SENSE_WORD.additionalPrimarySenses![0],
     ]);
   });
 
@@ -387,5 +416,9 @@ describe('多主释义固定题组运行时', () => {
       exampleSentence: 'They ____ the old house.',
     });
     expect(question.explanation.meanings).toEqual(['离开；舍弃']);
+    expect(question.explanation.additionalPrimarySenses?.map((sense) => sense.meaningZh)).toEqual([
+      '放弃',
+      '放任；无拘无束',
+    ]);
   });
 });

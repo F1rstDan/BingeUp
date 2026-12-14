@@ -73,6 +73,26 @@ describe('OnboardingApp — Issue #9 AC1 / Issue #21', () => {
     });
   });
 
+  it('不启用网站也能在引导成功后手动打开独立学习，不自动跳转', async () => {
+    const create = vi.fn();
+    vi.stubGlobal('chrome', {
+      tabs: { create },
+      runtime: { getURL: (path: string) => `chrome-extension://test-id${path}` },
+    });
+    render(<OnboardingApp />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /哔哩哔哩/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /YouTube/ }));
+    expect(screen.queryByRole('button', { name: '打开独立学习页' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('完成引导'));
+    await screen.findByText('引导完成');
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '打开独立学习页' }));
+    expect(create).toHaveBeenCalledOnce();
+    expect(create).toHaveBeenCalledWith({ url: 'chrome-extension://test-id/study.html' });
+    expect(mocks.completeOnboarding).toHaveBeenCalledOnce();
+    expect(window.close).not.toHaveBeenCalled();
+  });
+
   it('取消 YouTube 后仅提交哔哩哔哩', async () => {
     render(<OnboardingApp />);
     fireEvent.click(screen.getByRole('checkbox', { name: /YouTube/ }));

@@ -263,14 +263,14 @@ export function PopupApp(): JSX.Element {
   const [stats, setStats] = useState<PopupLearningStats | undefined>(undefined);
   const [dailyNewWordLimit, setDailyNewWordLimit] = useState<number | null>(null);
   const [storageStatus, setStorageStatus] = useState<'ok' | 'isolated'>('ok');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; noActiveTab?: boolean } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!tab?.url) {
-        setError('无法获取当前标签页');
+        setError({ message: '无法获取当前标签页', noActiveTab: true });
         return;
       }
       let hostname: string;
@@ -297,7 +297,7 @@ export function PopupApp(): JSX.Element {
       setStorageStatus(data.storageStatus ?? 'ok');
       setError(null);
     } catch (e) {
-      setError(`加载失败：${e instanceof Error ? e.message : String(e)}`);
+      setError({ message: `加载失败：${e instanceof Error ? e.message : String(e)}` });
     }
   }, []);
 
@@ -327,11 +327,16 @@ export function PopupApp(): JSX.Element {
       <IslandPage className="bingeup-popup">
         <PopupHeader />
         <Card className="bingeup-state-card">
-          <p className="bingeup-hint bingeup-error">{error}</p>
+          <p className="bingeup-hint bingeup-error">{error.message}</p>
           <Button type="primary" block onClick={() => void load()}>
             重试
           </Button>
         </Card>
+        {error.noActiveTab && (
+          <Button block onClick={openStudyPage}>
+            打开独立学习页
+          </Button>
+        )}
         <DevToolsSlot />
       </IslandPage>
     );

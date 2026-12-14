@@ -27,7 +27,7 @@ import type {
   StorageMetaRecord,
   StorageStartupRecord,
 } from '@/types';
-import type { ImportResult } from '@/storage/data-transfer';
+import type { ExportPayload, ImportResult } from '@/storage/data-transfer';
 
 /**
  * 设置页（Issue #10；工单 #41 M3b 原版迁移）。四个分区（原版 Tabs）：
@@ -64,6 +64,12 @@ interface SiteEntry {
   hasHostPermission: boolean;
 }
 
+interface LearningForm {
+  settings: AppSettings;
+  cooldownInput: string;
+  savedSnapshot: string;
+}
+
 interface LoadError {
   message: string;
   databaseUnavailable: boolean;
@@ -71,6 +77,7 @@ interface LoadError {
 
 /** 危险数据操作的确认请求（原版 Modal 承载）。 */
 interface ConfirmRequest {
+  source?: 'backup-import';
   title: string;
   message: string;
   /** 确认按钮文案（动作名）。 */
@@ -115,6 +122,21 @@ function settingsSnapshot(settings: AppSettings, cooldownInput: string): string 
   return JSON.stringify([settings, cooldowns]);
 }
 
+function learningFormFrom(settings: AppSettings): LearningForm {
+  const cooldownInput = settings.consecutiveSkipCooldowns.join(', ');
+  return { settings, cooldownInput, savedSnapshot: settingsSnapshot(settings, cooldownInput) };
+}
+
+async function readSiteEntries(): Promise<SiteEntry[]> {
+  const { sites } = await messageClient.listSites();
+  return Promise.all(
+    sites.map(async (entry) => ({
+      ...entry,
+      hasHostPermission: await hasExactHttpsPermission(entry.hostname),
+    })),
+  );
+}
+
 function useSpeechVoices(): SpeechSynthesisVoice[] {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   useEffect(() => {
@@ -131,9 +153,11 @@ function useSpeechVoices(): SpeechSynthesisVoice[] {
 }
 
 export function OptionsApp(): JSX.Element {
-  const [settings, setSettings] = useState<AppSettings | null>(null);
-  const [cooldownInput, setCooldownInput] = useState('');
-  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
+  const [learningForm, setLearningForm] = useState<LearningForm | null>(null);
+  const hasUnsavedChanges =
+    learningForm !== null &&
+    settingsSnapshot(learningForm.settings, learningForm.cooldownInput) !==
+      learningForm.savedSnapshot;
   const [sites, setSites] = useState<SiteEntry[]>([]);
   const [activeTab, setActiveTab] = useState<OptionsTab>(
     () => readOptionsTabFromHash(window.location.hash) ?? 'learning',
@@ -149,7 +173,11 @@ export function OptionsApp(): JSX.Element {
   const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const importRequestId = useRef(0);
   const diagnosticsRequestId = useRef(0);
+  const siteRequestId = useRef(0);
+  const learningRevision = useRef(0);
+  const foregroundLearningRequests = useRef(0);
   const speechVoices = useSpeechVoices();
 
   useEffect(() => {
@@ -181,43 +209,88 @@ export function OptionsApp(): JSX.Element {
 
   const dismissNotice = useCallback(() => setNotice(null), []);
 
-  const load = useCallback(async () => {
+  // 网站列表独立更新；只同步仍未编辑的学习表单。
+  const refreshSites = useCallback(async () => {
+    const requestId = ++siteRequestId.current;
+    const revision = learningRevision.current;
+    const settingsRead =
+      learningForm !== null && !hasUnsavedChanges && foregroundLearningRequests.current === 0
+        ? messageClient.getAppSettings().catch(() => null)
+        : null;
     try {
-      const [appSettings, siteList] = await Promise.all([
+      const entries = await readSiteEntries();
+      if (requestId !== siteRequestId.current) return false;
+      setSites(entries);
+      if (settingsRead !== null) {
+        void settingsRead.then((nextSettings) => {
+          if (
+            nextSettings === null ||
+            revision !== learningRevision.current ||
+            requestId !== siteRequestId.current
+          ) {
+            return;
+          }
+          // 比较表单对象，防止读取期间新建的草稿被晚到的结果替换。
+          setLearningForm((current) =>
+            current === learningForm ? learningFormFrom(nextSettings) : current,
+          );
+        });
+      }
+      return true;
+    } catch (e) {
+      if (requestId === siteRequestId.current) {
+        showNotice(
+          `网站列表刷新失败，当前状态未确认：${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
+      return false;
+    }
+  }, [hasUnsavedChanges, learningForm, showNotice]);
+
+  const load = useCallback(async () => {
+    const requestId = ++siteRequestId.current;
+    const revision = ++learningRevision.current;
+    foregroundLearningRequests.current += 1;
+    try {
+      const [appSettings, sitesWithPermissions] = await Promise.all([
         messageClient.getAppSettings(),
-        messageClient.listSites(),
+        readSiteEntries(),
       ]);
-      const sitesWithPermissions = await Promise.all(
-        siteList.sites.map(async (entry) => ({
-          ...entry,
-          hasHostPermission: await hasExactHttpsPermission(entry.hostname),
-        })),
-      );
-      const nextCooldownInput = appSettings.consecutiveSkipCooldowns.join(', ');
-      setSettings(appSettings);
-      setCooldownInput(nextCooldownInput);
-      setSavedSnapshot(settingsSnapshot(appSettings, nextCooldownInput));
-      setSites(sitesWithPermissions);
+      if (requestId === siteRequestId.current) setSites(sitesWithPermissions);
+      if (revision !== learningRevision.current) return false;
+      setLearningForm(learningFormFrom(appSettings));
       setError(null);
       return true;
     } catch (e) {
+      if (revision !== learningRevision.current) return false;
       const detail = e instanceof Error ? e.message : String(e);
       setError({
         message: `加载失败：${detail}`,
         databaseUnavailable: detail.includes('数据库打开失败') || detail.includes('数据库不可用'),
       });
       return false;
+    } finally {
+      foregroundLearningRequests.current -= 1;
     }
   }, []);
+
+  const saveLearningSettings = useCallback(
+    async (settings: AppSettings) => {
+      // 使早于显式保存开始的网站同步失效。
+      learningRevision.current += 1;
+      foregroundLearningRequests.current += 1;
+      try {
+        await handleSave(settings, load, showNotice);
+      } finally {
+        foregroundLearningRequests.current -= 1;
+      }
+    },
+    [load, showNotice],
+  );
 
   useEffect(() => {
     void load();
   }, [load]);
-
-  const hasUnsavedChanges =
-    settings !== null &&
-    savedSnapshot !== null &&
-    settingsSnapshot(settings, cooldownInput) !== savedSnapshot;
 
   useEffect(() => {
     if (!hasUnsavedChanges) return undefined;
@@ -325,22 +398,60 @@ export function OptionsApp(): JSX.Element {
         title: '删除网站',
         message: `确定要删除 ${entry.hostname} 吗？这会移除网站设置；自定义网站的访问权限也会释放。学习进度不会删除。`,
         okLabel: '删除',
-        onConfirm: () => void handleRemoveSite(entry.hostname, load, showNotice),
+        onConfirm: () => void handleRemoveSite(entry.hostname, refreshSites, showNotice),
       });
     },
-    [load, showNotice],
+    [refreshSites, showNotice],
   );
 
-  const requestImport = useCallback(
-    (fileName: string, payload: unknown) => {
-      setConfirm({
-        title: '恢复本地数据',
-        message: `将使用“${fileName}”完整替换当前本地数据。此操作无法撤销，建议先导出当前数据。是否继续？`,
-        okLabel: '恢复数据',
-        onConfirm: () => void handleImportData(payload, load, setImportFeedback, setImporting),
-      });
+  useEffect(
+    () => () => {
+      importRequestId.current += 1;
     },
-    [load],
+    [],
+  );
+
+  const handleImportFile = useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>) => {
+      const input = event.currentTarget;
+      const file = input.files?.[0];
+      if (file === undefined) return;
+      // 立即允许重选同一文件；旧读取不得重置新的文件选择。
+      input.value = '';
+      if (importing) return;
+      const requestId = ++importRequestId.current;
+      setImportFeedback(null);
+      setConfirm((current) => (current?.source === 'backup-import' ? null : current));
+      try {
+        const text = await file.text();
+        if (requestId !== importRequestId.current) return;
+        const payload: unknown = JSON.parse(text);
+        const request: ConfirmRequest = {
+          source: 'backup-import',
+          title: '恢复本地数据',
+          message: `将使用“${file.name}”完整替换当前本地数据。${formatBackupSummary(payload)}。此操作无法撤销，建议先导出当前数据。是否继续？`,
+          okLabel: '恢复数据',
+          onConfirm: () => {
+            if (requestId !== importRequestId.current) return;
+            importRequestId.current += 1;
+            void handleImportData(payload, load, setImportFeedback, setImporting);
+          },
+        };
+        setConfirm((current) =>
+          current === null || current.source === 'backup-import' ? request : current,
+        );
+      } catch (err) {
+        if (requestId !== importRequestId.current) return;
+        setImportFeedback({
+          tone: 'error',
+          text:
+            err instanceof SyntaxError
+              ? '导入失败：文件不是有效的 JSON'
+              : `导入失败：${err instanceof Error ? err.message : String(err)}`,
+        });
+      }
+    },
+    [importing, load],
   );
 
   const confirmModal = (
@@ -414,7 +525,7 @@ export function OptionsApp(): JSX.Element {
     );
   }
 
-  if (settings === null) {
+  if (learningForm === null) {
     return (
       <IslandPage className="bingeup-options" label="刷刷升级设置">
         <h1 className="bingeup-title">
@@ -427,6 +538,15 @@ export function OptionsApp(): JSX.Element {
     );
   }
 
+  const { settings, cooldownInput } = learningForm;
+  const editSettings = (patch: Partial<AppSettings>) => {
+    setLearningForm((current) =>
+      current === null ? null : { ...current, settings: { ...current.settings, ...patch } },
+    );
+  };
+  const editCooldownInput = (value: string) => {
+    setLearningForm((current) => (current === null ? null : { ...current, cooldownInput: value }));
+  };
   const selectedDeck = BUILT_IN_DECKS.find((deck) => deck.id === settings.selectedDeckId);
   const voiceOptions = [...speechVoices]
     .sort((a, b) => compareSpeechVoices(a, b, settings.speechVoiceName))
@@ -477,7 +597,7 @@ export function OptionsApp(): JSX.Element {
               aria-label="当前词库"
               value={settings.selectedDeckId}
               options={BUILT_IN_DECKS.map((deck) => ({ key: deck.id, label: deck.name }))}
-              onChange={(selectedDeckId) => setSettings({ ...settings, selectedDeckId })}
+              onChange={(selectedDeckId) => editSettings({ selectedDeckId })}
             />
           </div>
           {selectedDeck && <p className="bingeup-deck-description">{selectedDeck.description}</p>}
@@ -494,7 +614,7 @@ export function OptionsApp(): JSX.Element {
               label: LEVEL_LABELS[level],
             }))}
             onChange={(selfRatedLevel) =>
-              setSettings({ ...settings, selfRatedLevel: selfRatedLevel as SelfRatedLevel })
+              editSettings({ selfRatedLevel: selfRatedLevel as SelfRatedLevel })
             }
           />
         </div>
@@ -508,7 +628,7 @@ export function OptionsApp(): JSX.Element {
           max={100}
           aria-label="每日新词上限"
           value={settings.dailyNewWordLimit}
-          onChange={(e) => setSettings({ ...settings, dailyNewWordLimit: Number(e.target.value) })}
+          onChange={(e) => editSettings({ dailyNewWordLimit: Number(e.target.value) })}
         />
       </Field>
 
@@ -516,7 +636,7 @@ export function OptionsApp(): JSX.Element {
         <Switch
           aria-label="拼写题（连续学习模式）"
           checked={settings.spellingEnabled}
-          onChange={(checked) => setSettings({ ...settings, spellingEnabled: checked })}
+          onChange={(checked) => editSettings({ spellingEnabled: checked })}
         />
       </Field>
 
@@ -527,9 +647,7 @@ export function OptionsApp(): JSX.Element {
           min={1}
           aria-label="默认冷却（分钟）"
           value={settings.defaultCooldownMinutes}
-          onChange={(e) =>
-            setSettings({ ...settings, defaultCooldownMinutes: Number(e.target.value) })
-          }
+          onChange={(e) => editSettings({ defaultCooldownMinutes: Number(e.target.value) })}
         />
       </Field>
 
@@ -539,7 +657,7 @@ export function OptionsApp(): JSX.Element {
           type="text"
           aria-label="连续跳过降频（分钟，逗号分隔）"
           value={cooldownInput}
-          onChange={(e) => setCooldownInput(e.target.value)}
+          onChange={(e) => editCooldownInput(e.target.value)}
         />
       </Field>
 
@@ -547,9 +665,7 @@ export function OptionsApp(): JSX.Element {
         <Switch
           aria-label="连续跳过自动降频"
           checked={settings.consecutiveSkipSlowdownEnabled}
-          onChange={(checked) =>
-            setSettings({ ...settings, consecutiveSkipSlowdownEnabled: checked })
-          }
+          onChange={(checked) => editSettings({ consecutiveSkipSlowdownEnabled: checked })}
         />
       </Field>
 
@@ -557,9 +673,7 @@ export function OptionsApp(): JSX.Element {
         <Switch
           aria-label="长视频定时学习"
           checked={settings.longVideoTimedLearningEnabled}
-          onChange={(checked) =>
-            setSettings({ ...settings, longVideoTimedLearningEnabled: checked })
-          }
+          onChange={(checked) => editSettings({ longVideoTimedLearningEnabled: checked })}
         />
       </Field>
 
@@ -571,9 +685,7 @@ export function OptionsApp(): JSX.Element {
           aria-label="长视频定时学习间隔（开启后，分钟）"
           disabled={!settings.longVideoTimedLearningEnabled}
           value={settings.longVideoIntervalMinutes}
-          onChange={(e) =>
-            setSettings({ ...settings, longVideoIntervalMinutes: Number(e.target.value) })
-          }
+          onChange={(e) => editSettings({ longVideoIntervalMinutes: Number(e.target.value) })}
         />
       </Field>
 
@@ -590,7 +702,7 @@ export function OptionsApp(): JSX.Element {
               aria-label="朗读音色"
               value={settings.speechVoiceName}
               options={voiceOptions}
-              onChange={(speechVoiceName) => setSettings({ ...settings, speechVoiceName })}
+              onChange={(speechVoiceName) => editSettings({ speechVoiceName })}
             />
           </div>
           <Button
@@ -632,7 +744,7 @@ export function OptionsApp(): JSX.Element {
                 showNotice('保存失败：连续跳过降频需要填写正数，并用逗号分隔');
                 return;
               }
-              void handleSave({ ...settings, consecutiveSkipCooldowns }, load, showNotice);
+              void saveLearningSettings({ ...settings, consecutiveSkipCooldowns });
             }}
           >
             保存设置
@@ -650,7 +762,7 @@ export function OptionsApp(): JSX.Element {
           className="bingeup-site-add"
           onSubmit={(event) => {
             event.preventDefault();
-            void handleAddWebsite(siteInput, load, setSiteInput, setSiteAdding, showNotice);
+            void handleAddWebsite(siteInput, refreshSites, setSiteInput, setSiteAdding, showNotice);
           }}
         >
           <label className="bingeup-field-label" htmlFor="bingeup-site-address">
@@ -679,9 +791,9 @@ export function OptionsApp(): JSX.Element {
             <SiteRow
               key={entry.hostname}
               entry={entry}
-              onEnabledChange={() => void handleSiteEnabledChange(entry, load, showNotice)}
+              onEnabledChange={() => void handleSiteEnabledChange(entry, refreshSites, showNotice)}
               onTriggersChange={(triggers) =>
-                void handleSiteTriggersChange(entry.hostname, triggers, load, showNotice)
+                void handleSiteTriggersChange(entry.hostname, triggers, refreshSites, showNotice)
               }
               onRemove={() => requestRemoveSite(entry)}
             />
@@ -738,7 +850,7 @@ export function OptionsApp(): JSX.Element {
             type="file"
             accept="application/json"
             className="bingeup-file-input"
-            onChange={(e) => void handleImport(e, requestImport, setImportFeedback)}
+            onChange={(e) => void handleImportFile(e)}
           />
         </div>
         <p className="bingeup-hint">
@@ -1338,13 +1450,13 @@ async function handleReset(
 
 async function handleSiteEnabledChange(
   entry: SiteEntry,
-  onReload: () => Promise<unknown>,
+  onReload: () => Promise<boolean>,
   onNotice: (msg: string | null) => void,
 ): Promise<void> {
   try {
     await messageClient.setSiteEnabled(entry.hostname, !entry.settings.enabled);
+    if (!(await onReload())) return;
     onNotice(`${entry.settings.enabled ? '已关闭' : '已开启'}网站 ${entry.hostname}`);
-    await onReload();
   } catch (error) {
     onNotice(`网站状态更新失败：${error instanceof Error ? error.message : String(error)}`);
   }
@@ -1353,12 +1465,12 @@ async function handleSiteEnabledChange(
 async function handleSiteTriggersChange(
   hostname: string,
   triggers: Pick<SiteSettings, 'pageLoadTrigger' | 'scrollTrigger'>,
-  onReload: () => Promise<unknown>,
+  onReload: () => Promise<boolean>,
   onNotice: (msg: string | null) => void,
 ): Promise<void> {
   try {
     await messageClient.updateSiteTriggers(hostname, triggers);
-    await onReload();
+    if (!(await onReload())) return;
     onNotice(`已保存网站 ${hostname} 的触发设置`);
   } catch (error) {
     onNotice(`触发设置保存失败：${error instanceof Error ? error.message : String(error)}`);
@@ -1367,12 +1479,12 @@ async function handleSiteTriggersChange(
 
 async function handleRemoveSite(
   hostname: string,
-  onReload: () => Promise<unknown>,
+  onReload: () => Promise<boolean>,
   onNotice: (msg: string | null) => void,
 ): Promise<void> {
   try {
     await messageClient.removeSite(hostname);
-    await onReload();
+    if (!(await onReload())) return;
     onNotice(`已删除网站 ${hostname}`);
   } catch (e) {
     onNotice(`删除失败：${e instanceof Error ? e.message : String(e)}`);
@@ -1381,7 +1493,7 @@ async function handleRemoveSite(
 
 async function handleAddWebsite(
   input: string,
-  onReload: () => Promise<unknown>,
+  onReload: () => Promise<boolean>,
   onInputChange: (value: string) => void,
   onAddingChange: (adding: boolean) => void,
   onNotice: (msg: string | null) => void,
@@ -1394,7 +1506,7 @@ async function handleAddWebsite(
       return;
     }
     onInputChange('');
-    await onReload();
+    if (!(await onReload())) return;
     if (result.status === 'already-enabled') {
       onNotice(`网站 ${result.hostname} 已启用`);
     } else if (result.status === 'permission-restored') {
@@ -1405,6 +1517,22 @@ async function handleAddWebsite(
   } finally {
     onAddingChange(false);
   }
+}
+
+/** 摘要只展示文件中的时间与数量，恢复时仍由后台完整校验备份。 */
+function formatBackupSummary(payload: unknown): string {
+  const { exportedAt, data } = (payload ?? {}) as Partial<ExportPayload>;
+  if (
+    typeof exportedAt !== 'number' ||
+    !Number.isFinite(new Date(exportedAt).getTime()) ||
+    !Array.isArray(data?.cards) ||
+    !Array.isArray(data.reviewLogs) ||
+    !Array.isArray(data.sessionLogs) ||
+    !Array.isArray(data.behaviorEvents)
+  ) {
+    return '无法读取备份摘要';
+  }
+  return `生成于 ${formatDiagnosticTime(exportedAt)}；卡 ${data.cards.length}、复习日志 ${data.reviewLogs.length}、会话 ${data.sessionLogs.length}、行为事件 ${data.behaviorEvents.length}`;
 }
 
 async function handleExport(
@@ -1426,37 +1554,11 @@ async function handleExport(
     URL.revokeObjectURL(url);
     onNotice(
       snapshot
-        ? `自动快照已导出：生成于 ${capturedAt.toLocaleString('zh-CN', { hour12: false })}；卡 ${payload.data.cards.length}、复习日志 ${payload.data.reviewLogs.length}、会话 ${payload.data.sessionLogs.length}、行为事件 ${payload.data.behaviorEvents.length}。快照可能精简了明细；导入会替换当前数据，请先核对数量。`
+        ? `自动快照已导出：${formatBackupSummary(payload)}。快照可能精简了明细；导入会替换当前数据，请先核对数量。`
         : '数据已导出',
     );
   } catch (e) {
     onNotice(`导出失败：${e instanceof Error ? e.message : String(e)}`);
-  }
-}
-
-async function handleImport(
-  e: React.ChangeEvent<HTMLInputElement>,
-  onConfirm: (fileName: string, payload: unknown) => void,
-  onFeedback: (feedback: ImportFeedback | null) => void,
-): Promise<void> {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  try {
-    const text = await file.text();
-    const payload = JSON.parse(text);
-    onFeedback(null);
-    onConfirm(file.name, payload);
-  } catch (err) {
-    onFeedback({
-      tone: 'error',
-      text:
-        err instanceof SyntaxError
-          ? '导入失败：文件不是有效的 JSON'
-          : `导入失败：${err instanceof Error ? err.message : String(err)}`,
-    });
-  } finally {
-    // 重置 input 以允许重复导入同一文件
-    e.target.value = '';
   }
 }
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { OptionsApp } from '@/ui/options/OptionsApp';
 import { DEFAULT_SETTINGS } from '@/settings/defaults';
 import type { AppSettings, StorageDiagnostics } from '@/types';
@@ -820,6 +820,227 @@ describe('OptionsApp — Issue #10', () => {
     expect(screen.getByText('滚动触发')).toBeInTheDocument();
   });
 
+  it('刷新网站列表时保留学习设置草稿，不自动保存', async () => {
+    mocks.listSites.mockResolvedValueOnce(SAMPLE_SITES).mockResolvedValueOnce({
+      sites: SAMPLE_SITES.sites.map((entry) => ({
+        ...entry,
+        settings: { ...entry.settings, enabled: false },
+      })),
+    });
+    await renderOptionsAndOpenTab('学习设置');
+    fireEvent.change(screen.getByRole('spinbutton', { name: '每日新词上限' }), {
+      target: { value: '17' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /连续跳过降频/ }), {
+      target: { value: '7， 12，' },
+    });
+    fireEvent.click(screen.getByRole('tab', { name: '网站管理' }));
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 bilibili.com' }));
+    expect(await screen.findByRole('switch', { name: '开启 bilibili.com' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: '学习设置' }));
+    expect(screen.getByRole('spinbutton', { name: '每日新词上限' })).toHaveValue(17);
+    expect(screen.getByRole('textbox', { name: /连续跳过降频/ })).toHaveValue('7， 12，');
+    expect(screen.getByText('有未保存的修改')).toBeInTheDocument();
+    expect(mocks.setAppSettings).not.toHaveBeenCalled();
+    expect(mocks.getAppSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('已修改网站但刷新失败时提示状态未确认，且不丢失学习设置草稿', async () => {
+    mocks.listSites
+      .mockResolvedValueOnce(SAMPLE_SITES)
+      .mockRejectedValueOnce(new Error('读取失败'));
+    await renderOptionsAndOpenTab('学习设置');
+    fireEvent.change(screen.getByRole('spinbutton', { name: '每日新词上限' }), {
+      target: { value: '17' },
+    });
+    fireEvent.click(screen.getByRole('tab', { name: '网站管理' }));
+    fireEvent.click(screen.getByRole('switch', { name: '页面加载触发' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('网站列表刷新失败');
+    fireEvent.click(screen.getByRole('tab', { name: '学习设置' }));
+    expect(screen.getByRole('spinbutton', { name: '每日新词上限' })).toHaveValue(17);
+    expect(mocks.setAppSettings).not.toHaveBeenCalled();
+  });
+
+  it('较早发出的请求晚到时，不覆盖后一次网站刷新结果', async () => {
+    const slow = deferred<typeof SAMPLE_SITES>();
+    mocks.listSites
+      .mockResolvedValueOnce(SAMPLE_SITES)
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValueOnce({
+        sites: SAMPLE_SITES.sites.map((entry) => ({
+          ...entry,
+          settings: { ...entry.settings, enabled: false },
+        })),
+      });
+    await renderOptionsAndOpenTab('网站管理');
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 bilibili.com' }));
+    await waitFor(() => expect(mocks.listSites).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 example.com' }));
+    await screen.findByRole('switch', { name: '开启 example.com' });
+    await act(async () => slow.resolve(SAMPLE_SITES));
+    expect(screen.getByRole('switch', { name: '开启 example.com' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('已关闭网站 example.com');
+  });
+
+  it('无草稿时刷新网站，同步其他页面已保存的词库与学习水平', async () => {
+    let persisted: AppSettings = { ...SAMPLE_SETTINGS };
+    mocks.getAppSettings.mockImplementation(async () => ({ ...persisted }));
+    mocks.setAppSettings.mockImplementation(async (next: AppSettings) => {
+      persisted = next;
+      return next;
+    });
+    mocks.listSites.mockResolvedValueOnce(SAMPLE_SITES).mockResolvedValueOnce({
+      sites: SAMPLE_SITES.sites.map((entry) => ({
+        ...entry,
+        settings: { ...entry.settings, enabled: false },
+      })),
+    });
+
+    await renderOptionsAndOpenTab('网站管理');
+    persisted = { ...persisted, selectedDeckId: 'deck-cet4', selfRatedLevel: 'advanced' };
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 bilibili.com' }));
+    await screen.findByRole('switch', { name: '开启 bilibili.com' });
+    expect(mocks.setAppSettings).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('tab', { name: '学习设置' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: '每日新词上限' }), {
+      target: { value: '17' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存设置' }));
+
+    expect(await screen.findByText('设置已保存')).toBeInTheDocument();
+    expect(persisted).toMatchObject({
+      dailyNewWordLimit: 17,
+      selectedDeckId: 'deck-cet4',
+      selfRatedLevel: 'advanced',
+    });
+  });
+
+  it('网站刷新期间开始编辑，学习设置的晚到读取不会覆盖新草稿', async () => {
+    const slow = deferred<AppSettings>();
+    mocks.getAppSettings.mockResolvedValueOnce(SAMPLE_SETTINGS).mockReturnValueOnce(slow.promise);
+    mocks.listSites.mockResolvedValueOnce(SAMPLE_SITES).mockResolvedValueOnce({
+      sites: SAMPLE_SITES.sites.map((entry) => ({
+        ...entry,
+        settings: { ...entry.settings, enabled: false },
+      })),
+    });
+
+    await renderOptionsAndOpenTab('网站管理');
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 bilibili.com' }));
+    await screen.findByRole('switch', { name: '开启 bilibili.com' });
+    expect(mocks.getAppSettings).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('tab', { name: '学习设置' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: '每日新词上限' }), {
+      target: { value: '17' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /连续跳过降频/ }), {
+      target: { value: '7， 12，' },
+    });
+    await act(async () => slow.resolve({ ...SAMPLE_SETTINGS, dailyNewWordLimit: 11 }));
+
+    expect(screen.getByRole('spinbutton', { name: '每日新词上限' })).toHaveValue(17);
+    expect(screen.getByRole('textbox', { name: /连续跳过降频/ })).toHaveValue('7， 12，');
+    expect(screen.getByText('有未保存的修改')).toBeInTheDocument();
+    expect(mocks.setAppSettings).not.toHaveBeenCalled();
+  });
+
+  it('后台学习设置读取失败不影响网站刷新或当前设置', async () => {
+    mocks.getAppSettings
+      .mockResolvedValueOnce(SAMPLE_SETTINGS)
+      .mockRejectedValueOnce(new Error('读取学习设置失败'));
+    mocks.listSites.mockResolvedValueOnce(SAMPLE_SITES).mockResolvedValueOnce({
+      sites: SAMPLE_SITES.sites.map((entry) => ({
+        ...entry,
+        settings: { ...entry.settings, enabled: false },
+      })),
+    });
+
+    await renderOptionsAndOpenTab('网站管理');
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 bilibili.com' }));
+    expect(await screen.findByRole('switch', { name: '开启 bilibili.com' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('已关闭网站 bilibili.com');
+    expect(mocks.getAppSettings).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('tab', { name: '学习设置' }));
+
+    expect(screen.getByRole('spinbutton', { name: '每日新词上限' })).toHaveValue(5);
+    expect(screen.getByRole('button', { name: '保存设置' })).toBeDisabled();
+    expect(mocks.setAppSettings).not.toHaveBeenCalled();
+  });
+
+  it('两个网站刷新逆序完成时，过期的学习设置读取不覆盖最新值', async () => {
+    const slow = deferred<AppSettings>();
+    mocks.getAppSettings
+      .mockResolvedValueOnce(SAMPLE_SETTINGS)
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValueOnce({ ...SAMPLE_SETTINGS, dailyNewWordLimit: 17 });
+    const disabled = {
+      ...SAMPLE_SITES.sites[0]!,
+      settings: {
+        ...SAMPLE_SITES.sites[0]!.settings,
+        enabled: false,
+      },
+    };
+    mocks.listSites
+      .mockResolvedValueOnce(SAMPLE_SITES)
+      .mockResolvedValueOnce({ sites: [disabled, SAMPLE_SITES.sites[1]!] })
+      .mockResolvedValueOnce({
+        sites: SAMPLE_SITES.sites.map((entry) => ({
+          ...entry,
+          settings: { ...entry.settings, enabled: false },
+        })),
+      });
+
+    await renderOptionsAndOpenTab('网站管理');
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 bilibili.com' }));
+    await screen.findByRole('switch', { name: '开启 bilibili.com' });
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 example.com' }));
+    await screen.findByRole('switch', { name: '开启 example.com' });
+    fireEvent.click(screen.getByRole('tab', { name: '学习设置' }));
+    await waitFor(() =>
+      expect(screen.getByRole('spinbutton', { name: '每日新词上限' })).toHaveValue(17),
+    );
+    await act(async () => slow.resolve({ ...SAMPLE_SETTINGS, dailyNewWordLimit: 11 }));
+
+    expect(screen.getByRole('spinbutton', { name: '每日新词上限' })).toHaveValue(17);
+    expect(screen.getByRole('button', { name: '保存设置' })).toBeDisabled();
+    expect(mocks.setAppSettings).not.toHaveBeenCalled();
+  });
+
+  it('网站触发的后台读取晚于显式保存时，不还原已经保存的设置', async () => {
+    const slow = deferred<AppSettings>();
+    let persisted: AppSettings = { ...SAMPLE_SETTINGS };
+    mocks.getAppSettings
+      .mockImplementation(async () => ({ ...persisted }))
+      .mockResolvedValueOnce(SAMPLE_SETTINGS)
+      .mockReturnValueOnce(slow.promise);
+    mocks.setAppSettings.mockImplementation(async (next: AppSettings) => {
+      persisted = next;
+      return next;
+    });
+    mocks.listSites.mockResolvedValueOnce(SAMPLE_SITES).mockResolvedValue({
+      sites: SAMPLE_SITES.sites.map((entry) => ({
+        ...entry,
+        settings: { ...entry.settings, enabled: false },
+      })),
+    });
+
+    await renderOptionsAndOpenTab('网站管理');
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 bilibili.com' }));
+    await screen.findByRole('switch', { name: '开启 bilibili.com' });
+    expect(mocks.getAppSettings).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('tab', { name: '学习设置' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: '每日新词上限' }), {
+      target: { value: '17' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存设置' }));
+    await screen.findByText('设置已保存');
+    await act(async () => slow.resolve({ ...SAMPLE_SETTINGS, dailyNewWordLimit: 11 }));
+
+    expect(persisted.dailyNewWordLimit).toBe(17);
+    expect(screen.getByRole('spinbutton', { name: '每日新词上限' })).toHaveValue(17);
+    expect(screen.getByRole('button', { name: '保存设置' })).toBeDisabled();
+  });
+
   it('已配置网站可以关闭并在保存后刷新状态', async () => {
     mocks.listSites.mockResolvedValueOnce(SAMPLE_SITES).mockResolvedValueOnce({
       sites: SAMPLE_SITES.sites.map((entry) =>
@@ -1270,6 +1491,200 @@ describe('OptionsApp — Issue #10', () => {
       expect(mocks.clearAllData).toHaveBeenCalledTimes(1);
     });
   });
+
+  it('替换前只显示所选备份的日期与汇总，取消后改选空备份不会沿用旧摘要', async () => {
+    await renderOptionsAndOpenTab('数据管理');
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const exportedAt = Date.UTC(2026, 9, 1, 12);
+    const backup = {
+      version: 1,
+      exportedAt,
+      authoritativeState: { appSettings: SAMPLE_SETTINGS, sites: {}, onboardingCompleted: true },
+      data: {
+        cards: [{ id: 'private-card' }],
+        reviewLogs: [{}, {}],
+        sessionLogs: [{}],
+        behaviorEvents: [{}, {}, {}],
+        words: [],
+        decks: [],
+      },
+    };
+    const select = (payload: unknown) =>
+      fireEvent.change(input, {
+        target: { files: [new File([JSON.stringify(payload)], 'backup.json')] },
+      });
+    select(backup);
+    const first = await screen.findByRole('dialog');
+    expect(first).toHaveTextContent(
+      new Date(exportedAt).toLocaleString('zh-CN', { hour12: false }),
+    );
+    expect(first).toHaveTextContent('卡 1、复习日志 2、会话 1、行为事件 3');
+    expect(first).not.toHaveTextContent('private-card');
+    expect(first).toHaveTextContent('完整替换当前本地数据');
+    fireEvent.click(within(first).getByRole('button', { name: '取消' }));
+    expect(mocks.importData).not.toHaveBeenCalled();
+
+    const empty = {
+      ...backup,
+      data: { ...backup.data, cards: [], reviewLogs: [], sessionLogs: [], behaviorEvents: [] },
+    };
+    mocks.importData.mockResolvedValue({ ok: true, errors: [], warnings: [] });
+    select(empty);
+    const second = await screen.findByRole('dialog');
+    expect(second).toHaveTextContent('卡 0、复习日志 0、会话 0、行为事件 0');
+    expect(mocks.importData).not.toHaveBeenCalled();
+    fireEvent.click(within(second).getByRole('button', { name: '恢复数据' }));
+    expect(await screen.findByText('数据导入成功')).toBeInTheDocument();
+    expect(mocks.importData).toHaveBeenCalledTimes(1);
+    expect(mocks.importData).toHaveBeenCalledWith(empty);
+  });
+
+  function backupAt(exportedAt: number): ExportPayload {
+    return {
+      version: 1,
+      exportedAt,
+      authoritativeState: { appSettings: SAMPLE_SETTINGS, sites: {}, onboardingCompleted: true },
+      data: {
+        cards: [],
+        reviewLogs: [],
+        sessionLogs: [],
+        behaviorEvents: [],
+        words: [],
+        decks: [],
+      },
+    };
+  }
+
+  function selectBackup(file: File) {
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [file] } });
+  }
+
+  it('较早的备份读取较晚完成时，确认只导入最后选择的备份', async () => {
+    await renderOptionsAndOpenTab('数据管理');
+    const older = backupAt(1_700_000_000_000);
+    const latest = backupAt(1_700_000_100_000);
+    const firstRead = deferred<string>();
+    const firstFile = new File([], 'older.json');
+    vi.spyOn(firstFile, 'text').mockReturnValue(firstRead.promise);
+    mocks.importData.mockResolvedValue({ ok: true, errors: [], warnings: [] });
+
+    selectBackup(firstFile);
+    selectBackup(new File([JSON.stringify(latest)], 'latest.json'));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('latest.json');
+    await act(async () => firstRead.resolve(JSON.stringify(older)));
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('latest.json');
+    expect(dialog).not.toHaveTextContent('older.json');
+    expect(mocks.importData).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: '恢复数据' }));
+
+    expect(await screen.findByText('数据导入成功')).toBeInTheDocument();
+    expect(mocks.importData).toHaveBeenCalledExactlyOnceWith(latest);
+    expect(mocks.getAppSettings).toHaveBeenCalledTimes(2);
+  });
+
+  it('忽略过期的读取错误，不影响正在确认的备份', async () => {
+    await renderOptionsAndOpenTab('数据管理');
+    const firstRead = deferred<string>();
+    const firstFile = new File([], 'unreadable.json');
+    vi.spyOn(firstFile, 'text').mockReturnValue(firstRead.promise);
+    const latest = backupAt(1_700_000_100_000);
+
+    selectBackup(firstFile);
+    selectBackup(new File([JSON.stringify(latest)], 'latest.json'));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('latest.json');
+    await act(async () => firstRead.reject(new Error('旧备份读不到')));
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent('latest.json');
+    expect(mocks.importData).not.toHaveBeenCalled();
+  });
+
+  it('最新备份解析失败时，过期读取不能覆盖错误提示或打开确认', async () => {
+    await renderOptionsAndOpenTab('数据管理');
+    const firstRead = deferred<string>();
+    const firstFile = new File([], 'older.json');
+    vi.spyOn(firstFile, 'text').mockReturnValue(firstRead.promise);
+
+    selectBackup(firstFile);
+    selectBackup(new File(['{not-json'], 'broken.json'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('文件不是有效的 JSON');
+    await act(async () => firstRead.resolve(JSON.stringify(backupAt(1_700_000_000_000))));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('文件不是有效的 JSON');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.importData).not.toHaveBeenCalled();
+  });
+
+  it('取消最新备份时过期读取不会重开对话框，且仍可重选同一个文件', async () => {
+    await renderOptionsAndOpenTab('数据管理');
+    const firstRead = deferred<string>();
+    const firstFile = new File([], 'older.json');
+    vi.spyOn(firstFile, 'text').mockReturnValue(firstRead.promise);
+    const latestFile = new File([JSON.stringify(backupAt(1_700_000_100_000))], 'latest.json');
+
+    selectBackup(firstFile);
+    selectBackup(latestFile);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+    await act(async () => firstRead.resolve(JSON.stringify(backupAt(1_700_000_000_000))));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.importData).not.toHaveBeenCalled();
+
+    selectBackup(latestFile);
+    expect(await screen.findByRole('dialog')).toHaveTextContent('latest.json');
+    expect(mocks.importData).not.toHaveBeenCalled();
+  });
+
+  it('改选尚在读取的备份时，之前的备份不再可确认', async () => {
+    await renderOptionsAndOpenTab('数据管理');
+    const latestRead = deferred<string>();
+    const latestFile = new File([], 'latest.json');
+    vi.spyOn(latestFile, 'text').mockReturnValue(latestRead.promise);
+
+    selectBackup(new File([JSON.stringify(backupAt(1_700_000_000_000))], 'older.json'));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('older.json');
+    selectBackup(latestFile);
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await act(async () => latestRead.resolve(JSON.stringify(backupAt(1_700_000_100_000))));
+    expect(screen.getByRole('dialog')).toHaveTextContent('latest.json');
+    expect(mocks.importData).not.toHaveBeenCalled();
+  });
+
+  it('备份读取完成不覆盖已经打开的其他确认对话框', async () => {
+    await renderOptionsAndOpenTab('数据管理');
+    const read = deferred<string>();
+    const file = new File([], 'backup.json');
+    vi.spyOn(file, 'text').mockReturnValue(read.promise);
+
+    selectBackup(file);
+    fireEvent.click(screen.getByRole('button', { name: '清除学习进度' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('确定要清除所有学习进度吗');
+    await act(async () => read.resolve(JSON.stringify(backupAt(1_700_000_000_000))));
+
+    expect(screen.getByRole('dialog')).toHaveTextContent('确定要清除所有学习进度吗');
+    expect(mocks.importData).not.toHaveBeenCalled();
+    expect(mocks.clearLearningProgress).not.toHaveBeenCalled();
+  });
+
+  it.each([null, { exportedAt: 1e30, data: {} }, { exportedAt: 0, data: { cards: 'not-array' } }])(
+    '缺少有效日期或记录数组时不伪造备份摘要：%j',
+    async (payload) => {
+      await renderOptionsAndOpenTab('数据管理');
+      const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+      fireEvent.change(input, {
+        target: { files: [new File([JSON.stringify(payload)], 'backup.json')] },
+      });
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent('无法读取备份摘要');
+      expect(dialog).not.toHaveTextContent(/Invalid Date|卡 0/);
+      expect(mocks.importData).not.toHaveBeenCalled();
+    },
+  );
 
   it('导入数据先校验再写入：非法 payload 显示错误不调用 reload（AC4）', async () => {
     const importResult: ImportResult = {

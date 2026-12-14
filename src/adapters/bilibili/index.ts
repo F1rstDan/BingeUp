@@ -94,7 +94,7 @@ export class BilibiliAdapter implements VideoSiteAdapter {
   }
 
   isLivePage(): boolean {
-    return /\/live\/|live\.bilibili\.com/i.test(location.href);
+    return location.hostname === 'live.bilibili.com' || /^\/live\//i.test(location.pathname);
   }
 
   observePageChanges(onVideoChanged: (event: VideoChangeEvent) => void): () => void {

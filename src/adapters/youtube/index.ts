@@ -10,22 +10,18 @@ import { MIN_VIDEO_HEIGHT, MIN_VIDEO_WIDTH, selectPrimaryVideo } from '@/adapter
  * 属于不同观看上下文，应视为新视频。身份变化才视为新视频；播放器 DOM 变化不触发。
  */
 export function getYouTubeVideoIdentity(href: string = location.href): string | null {
-  // 普通视频：/watch?v=VIDEO_ID（YouTube 标准 11 位，宽松匹配 6+ 以兼容异常 ID）
-  const watchMatch = href.match(/[?&]v=([A-Za-z0-9_-]{6,})/);
-  if (watchMatch?.[1]) {
-    return `yt:watch:${watchMatch[1]}`;
+  let url: URL;
+  try {
+    url = new URL(href, location.origin);
+  } catch {
+    return null;
   }
-  // Shorts：/shorts/VIDEO_ID
-  const shortsMatch = href.match(/\/shorts\/([A-Za-z0-9_-]{6,})/);
-  if (shortsMatch?.[1]) {
-    return `yt:shorts:${shortsMatch[1]}`;
+  if (url.pathname === '/watch' || url.pathname === '/watch/') {
+    const id = url.searchParams.get('v');
+    return id && /^[A-Za-z0-9_-]{6,}$/.test(id) ? `yt:watch:${id}` : null;
   }
-  // 直播：/live/VIDEO_ID
-  const liveMatch = href.match(/\/live\/([A-Za-z0-9_-]{6,})/);
-  if (liveMatch?.[1]) {
-    return `yt:live:${liveMatch[1]}`;
-  }
-  return null;
+  const match = url.pathname.match(/^\/(shorts|live)\/([A-Za-z0-9_-]{6,})\/?$/);
+  return match ? `yt:${match[1]}:${match[2]}` : null;
 }
 
 /**
@@ -91,8 +87,7 @@ export class YouTubeAdapter implements VideoSiteAdapter {
   }
 
   isLivePage(): boolean {
-    // href 包含 pathname，统一用 href 检测即可。
-    return /\/live\//i.test(location.href);
+    return getYouTubeVideoIdentity()?.startsWith('yt:live:') ?? false;
   }
 
   observePageChanges(onVideoChanged: (event: VideoChangeEvent) => void): () => void {

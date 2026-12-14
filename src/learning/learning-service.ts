@@ -207,20 +207,15 @@ export class LearningService {
     return defaultDeck.id;
   }
 
-  /**
-   * 自评水平对应的优先难度区间（Issue #25）。
-   * - beginner → [1, 2]
-   * - intermediate → [2, 3]
-   * - advanced → [3, 4]
-   */
-  private getPreferredDifficulty(level: SelfRatedLevel): number[] {
+  /** 先选自评水平对应的难度，再逐级回退。中级两侧等距时先选较低难度。 */
+  private getDifficultyZones(level: SelfRatedLevel): number[][] {
     switch (level) {
       case 'beginner':
-        return [1, 2];
+        return [[1, 2], [3], [4]];
       case 'intermediate':
-        return [2, 3];
+        return [[2, 3], [1], [4]];
       case 'advanced':
-        return [3, 4];
+        return [[3, 4], [2], [1]];
     }
   }
 
@@ -991,7 +986,6 @@ export class LearningService {
    * 2. 排除已有学习卡的单词 + 排除项
    * 3. 优先从当前水平区间内选取
    * 4. 区间内无候选时，逐级扩展到相邻难度
-   * 5. 最低保证：从所有剩余合格词中随机选
    */
   private async pickCandidateNewWord(
     existingWordIds: ReadonlySet<string>,
@@ -1002,26 +996,23 @@ export class LearningService {
   ): Promise<WordRecord | null> {
     const deckId = await this.getSelectedDeckId(selectedDeckId);
     const allExcluded = new Set([...existingWordIds, ...(excludedWordIds ?? [])]);
-    const deck = await this.deps.words.getDeck(deckId);
+    const difficultyZones = this.getDifficultyZones(selfRatedLevel);
     if (includedWordIds !== undefined) {
+      const deck = await this.deps.words.getDeck(deckId);
       if (deck === null) return null;
       const deckWordIds = new Set(deck.wordIds);
       const includedWords = await this.deps.words.getWordsByIds([...includedWordIds]);
       const eligible = includedWords.filter(
         (word) => deckWordIds.has(word.id) && !allExcluded.has(word.id),
       );
-      if (eligible.length === 0) return null;
-      const preferred = this.getPreferredDifficulty(selfRatedLevel);
-      const preferredEligible = eligible.filter((word) =>
-        preferred.includes(deck.wordDifficulties?.[word.id] ?? word.difficulty),
-      );
-      const pool = preferredEligible.length > 0 ? preferredEligible : eligible;
-      return pool[Math.floor(this.random() * pool.length)]!;
+      for (const zone of difficultyZones) {
+        const pool = eligible.filter((word) =>
+          zone.includes(deck.wordDifficulties?.[word.id] ?? word.difficulty),
+        );
+        if (pool.length > 0) return pool[Math.floor(this.random() * pool.length)]!;
+      }
+      return null;
     }
-
-    // 逐级扩展的难度区间
-    const preferred = this.getPreferredDifficulty(selfRatedLevel);
-    const difficultyZones = this.buildDifficultyZones(preferred);
 
     for (const zone of difficultyZones) {
       const candidates = await this.deps.words.sampleDeckWords({
@@ -1040,24 +1031,6 @@ export class LearningService {
     }
 
     return null;
-  }
-
-  /**
-   * 构建逐级扩展的难度区间（Issue #25 review 修正）。
-   * - beginner: [1,2] → [3] → [4]
-   * - intermediate: [2,3] → [1] → [4]
-   * - advanced: [3,4] → [2] → [1]
-   */
-  private buildDifficultyZones(preferred: number[]): number[][] {
-    const all: number[] = [1, 2, 3, 4];
-    const zones: number[][] = [preferred];
-
-    const remaining = all.filter((d) => !preferred.includes(d));
-    for (const d of remaining) {
-      zones.push([d]);
-    }
-
-    return zones;
   }
 }
 
