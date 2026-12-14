@@ -97,25 +97,35 @@ export class TimedLearningAdapter implements VideoSiteAdapter {
     let currentIdentity: string | null = null;
     let lastTriggerAt = clock.now();
     let checkInProgress = false;
-    let observedVideo: HTMLVideoElement | null = null;
+    // 首次读取设置前也可能恢复播放。只在明确关闭时跳过。
+    let timedLearningEnabled: boolean | undefined;
 
-    // 暂停和恢复可能都发生在两次轮询之间，须从主视频再次播放时计时。
-    const onPlay = () => {
+    // play 不冒泡。捕获阶段筛选当前主视频，节点更换或暂时离屏时也不漏掉恢复播放。
+    const onPlay = ({ target }: Event) => {
+      if (
+        stopped ||
+        timedLearningEnabled === false ||
+        visibility.isHidden() ||
+        currentIdentity === null ||
+        !(target instanceof HTMLVideoElement) ||
+        target.paused ||
+        target.ended ||
+        this.delegate.isAdvertisement(target) ||
+        this.delegate.isPreview(target) ||
+        this.delegate.getVideoIdentity(target) !== currentIdentity ||
+        this.delegate.findPrimaryVideo() !== target
+      ) {
+        return;
+      }
       lastTriggerAt = clock.now();
-    };
-    const observePlayback = (video: HTMLVideoElement | null) => {
-      if (observedVideo === video) return;
-      observedVideo?.removeEventListener('play', onPlay);
-      observedVideo = video;
-      observedVideo?.addEventListener('play', onPlay);
     };
 
     const stopDelegate = this.delegate.observePageChanges((event) => {
-      observePlayback(event.video);
       currentIdentity = event.identity;
       lastTriggerAt = clock.now();
       onVideoChanged(event);
     });
+    document.addEventListener('play', onPlay, true);
 
     // 页面恢复可见时重置调度基准：隐藏期间不计入间隔，避免恢复可见后立即弹题。
     const stopVisibility = visibility.onChange(() => {
@@ -131,17 +141,14 @@ export class TimedLearningAdapter implements VideoSiteAdapter {
         const settings = await this.deps.settings.get();
         if (stopped || visibility.isHidden()) return;
         const now = clock.now();
-        if (!settings.longVideoTimedLearningEnabled) {
-          observePlayback(null);
+        timedLearningEnabled = settings.longVideoTimedLearningEnabled;
+        if (!timedLearningEnabled) {
           lastTriggerAt = now;
           return;
         }
         const video = this.delegate.findPrimaryVideo();
-        if (!video || this.delegate.isAdvertisement(video) || this.delegate.isPreview(video)) {
-          observePlayback(null);
+        if (!video || this.delegate.isAdvertisement(video) || this.delegate.isPreview(video))
           return;
-        }
-        observePlayback(video);
         if (video.paused || video.ended) {
           lastTriggerAt = now;
           return;
@@ -181,7 +188,7 @@ export class TimedLearningAdapter implements VideoSiteAdapter {
     const stop = () => {
       if (stopped) return;
       stopped = true;
-      observePlayback(null);
+      document.removeEventListener('play', onPlay, true);
       timers.clearInterval(timerId);
       stopVisibility();
       stopDelegate();
