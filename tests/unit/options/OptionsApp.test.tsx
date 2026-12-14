@@ -882,6 +882,165 @@ describe('OptionsApp — Issue #10', () => {
     expect(screen.getByRole('status')).toHaveTextContent('已关闭网站 example.com');
   });
 
+  it('无草稿时刷新网站，同步其他页面已保存的词库与学习水平', async () => {
+    let persisted: AppSettings = { ...SAMPLE_SETTINGS };
+    mocks.getAppSettings.mockImplementation(async () => ({ ...persisted }));
+    mocks.setAppSettings.mockImplementation(async (next: AppSettings) => {
+      persisted = next;
+      return next;
+    });
+    mocks.listSites.mockResolvedValueOnce(SAMPLE_SITES).mockResolvedValueOnce({
+      sites: SAMPLE_SITES.sites.map((entry) => ({
+        ...entry,
+        settings: { ...entry.settings, enabled: false },
+      })),
+    });
+
+    await renderOptionsAndOpenTab('网站管理');
+    persisted = { ...persisted, selectedDeckId: 'deck-cet4', selfRatedLevel: 'advanced' };
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 bilibili.com' }));
+    await screen.findByRole('switch', { name: '开启 bilibili.com' });
+    expect(mocks.setAppSettings).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('tab', { name: '学习设置' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: '每日新词上限' }), {
+      target: { value: '17' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存设置' }));
+
+    expect(await screen.findByText('设置已保存')).toBeInTheDocument();
+    expect(persisted).toMatchObject({
+      dailyNewWordLimit: 17,
+      selectedDeckId: 'deck-cet4',
+      selfRatedLevel: 'advanced',
+    });
+  });
+
+  it('网站刷新期间开始编辑，学习设置的晚到读取不会覆盖新草稿', async () => {
+    const slow = deferred<AppSettings>();
+    mocks.getAppSettings.mockResolvedValueOnce(SAMPLE_SETTINGS).mockReturnValueOnce(slow.promise);
+    mocks.listSites.mockResolvedValueOnce(SAMPLE_SITES).mockResolvedValueOnce({
+      sites: SAMPLE_SITES.sites.map((entry) => ({
+        ...entry,
+        settings: { ...entry.settings, enabled: false },
+      })),
+    });
+
+    await renderOptionsAndOpenTab('网站管理');
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 bilibili.com' }));
+    await screen.findByRole('switch', { name: '开启 bilibili.com' });
+    expect(mocks.getAppSettings).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('tab', { name: '学习设置' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: '每日新词上限' }), {
+      target: { value: '17' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /连续跳过降频/ }), {
+      target: { value: '7， 12，' },
+    });
+    await act(async () => slow.resolve({ ...SAMPLE_SETTINGS, dailyNewWordLimit: 11 }));
+
+    expect(screen.getByRole('spinbutton', { name: '每日新词上限' })).toHaveValue(17);
+    expect(screen.getByRole('textbox', { name: /连续跳过降频/ })).toHaveValue('7， 12，');
+    expect(screen.getByText('有未保存的修改')).toBeInTheDocument();
+    expect(mocks.setAppSettings).not.toHaveBeenCalled();
+  });
+
+  it('后台学习设置读取失败不影响网站刷新或当前设置', async () => {
+    mocks.getAppSettings
+      .mockResolvedValueOnce(SAMPLE_SETTINGS)
+      .mockRejectedValueOnce(new Error('读取学习设置失败'));
+    mocks.listSites.mockResolvedValueOnce(SAMPLE_SITES).mockResolvedValueOnce({
+      sites: SAMPLE_SITES.sites.map((entry) => ({
+        ...entry,
+        settings: { ...entry.settings, enabled: false },
+      })),
+    });
+
+    await renderOptionsAndOpenTab('网站管理');
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 bilibili.com' }));
+    expect(await screen.findByRole('switch', { name: '开启 bilibili.com' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('已关闭网站 bilibili.com');
+    expect(mocks.getAppSettings).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('tab', { name: '学习设置' }));
+
+    expect(screen.getByRole('spinbutton', { name: '每日新词上限' })).toHaveValue(5);
+    expect(screen.getByRole('button', { name: '保存设置' })).toBeDisabled();
+    expect(mocks.setAppSettings).not.toHaveBeenCalled();
+  });
+
+  it('两个网站刷新逆序完成时，过期的学习设置读取不覆盖最新值', async () => {
+    const slow = deferred<AppSettings>();
+    mocks.getAppSettings
+      .mockResolvedValueOnce(SAMPLE_SETTINGS)
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValueOnce({ ...SAMPLE_SETTINGS, dailyNewWordLimit: 17 });
+    const disabled = {
+      ...SAMPLE_SITES.sites[0]!,
+      settings: {
+        ...SAMPLE_SITES.sites[0]!.settings,
+        enabled: false,
+      },
+    };
+    mocks.listSites
+      .mockResolvedValueOnce(SAMPLE_SITES)
+      .mockResolvedValueOnce({ sites: [disabled, SAMPLE_SITES.sites[1]!] })
+      .mockResolvedValueOnce({
+        sites: SAMPLE_SITES.sites.map((entry) => ({
+          ...entry,
+          settings: { ...entry.settings, enabled: false },
+        })),
+      });
+
+    await renderOptionsAndOpenTab('网站管理');
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 bilibili.com' }));
+    await screen.findByRole('switch', { name: '开启 bilibili.com' });
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 example.com' }));
+    await screen.findByRole('switch', { name: '开启 example.com' });
+    fireEvent.click(screen.getByRole('tab', { name: '学习设置' }));
+    await waitFor(() =>
+      expect(screen.getByRole('spinbutton', { name: '每日新词上限' })).toHaveValue(17),
+    );
+    await act(async () => slow.resolve({ ...SAMPLE_SETTINGS, dailyNewWordLimit: 11 }));
+
+    expect(screen.getByRole('spinbutton', { name: '每日新词上限' })).toHaveValue(17);
+    expect(screen.getByRole('button', { name: '保存设置' })).toBeDisabled();
+    expect(mocks.setAppSettings).not.toHaveBeenCalled();
+  });
+
+  it('网站触发的后台读取晚于显式保存时，不还原已经保存的设置', async () => {
+    const slow = deferred<AppSettings>();
+    let persisted: AppSettings = { ...SAMPLE_SETTINGS };
+    mocks.getAppSettings
+      .mockImplementation(async () => ({ ...persisted }))
+      .mockResolvedValueOnce(SAMPLE_SETTINGS)
+      .mockReturnValueOnce(slow.promise);
+    mocks.setAppSettings.mockImplementation(async (next: AppSettings) => {
+      persisted = next;
+      return next;
+    });
+    mocks.listSites.mockResolvedValueOnce(SAMPLE_SITES).mockResolvedValue({
+      sites: SAMPLE_SITES.sites.map((entry) => ({
+        ...entry,
+        settings: { ...entry.settings, enabled: false },
+      })),
+    });
+
+    await renderOptionsAndOpenTab('网站管理');
+    fireEvent.click(screen.getByRole('switch', { name: '关闭 bilibili.com' }));
+    await screen.findByRole('switch', { name: '开启 bilibili.com' });
+    expect(mocks.getAppSettings).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('tab', { name: '学习设置' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: '每日新词上限' }), {
+      target: { value: '17' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存设置' }));
+    await screen.findByText('设置已保存');
+    await act(async () => slow.resolve({ ...SAMPLE_SETTINGS, dailyNewWordLimit: 11 }));
+
+    expect(persisted.dailyNewWordLimit).toBe(17);
+    expect(screen.getByRole('spinbutton', { name: '每日新词上限' })).toHaveValue(17);
+    expect(screen.getByRole('button', { name: '保存设置' })).toBeDisabled();
+  });
+
   it('已配置网站可以关闭并在保存后刷新状态', async () => {
     mocks.listSites.mockResolvedValueOnce(SAMPLE_SITES).mockResolvedValueOnce({
       sites: SAMPLE_SITES.sites.map((entry) =>

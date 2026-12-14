@@ -64,6 +64,12 @@ interface SiteEntry {
   hasHostPermission: boolean;
 }
 
+interface LearningForm {
+  settings: AppSettings;
+  cooldownInput: string;
+  savedSnapshot: string;
+}
+
 interface LoadError {
   message: string;
   databaseUnavailable: boolean;
@@ -116,6 +122,11 @@ function settingsSnapshot(settings: AppSettings, cooldownInput: string): string 
   return JSON.stringify([settings, cooldowns]);
 }
 
+function learningFormFrom(settings: AppSettings): LearningForm {
+  const cooldownInput = settings.consecutiveSkipCooldowns.join(', ');
+  return { settings, cooldownInput, savedSnapshot: settingsSnapshot(settings, cooldownInput) };
+}
+
 async function readSiteEntries(): Promise<SiteEntry[]> {
   const { sites } = await messageClient.listSites();
   return Promise.all(
@@ -142,9 +153,11 @@ function useSpeechVoices(): SpeechSynthesisVoice[] {
 }
 
 export function OptionsApp(): JSX.Element {
-  const [settings, setSettings] = useState<AppSettings | null>(null);
-  const [cooldownInput, setCooldownInput] = useState('');
-  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
+  const [learningForm, setLearningForm] = useState<LearningForm | null>(null);
+  const hasUnsavedChanges =
+    learningForm !== null &&
+    settingsSnapshot(learningForm.settings, learningForm.cooldownInput) !==
+      learningForm.savedSnapshot;
   const [sites, setSites] = useState<SiteEntry[]>([]);
   const [activeTab, setActiveTab] = useState<OptionsTab>(
     () => readOptionsTabFromHash(window.location.hash) ?? 'learning',
@@ -163,6 +176,8 @@ export function OptionsApp(): JSX.Element {
   const importRequestId = useRef(0);
   const diagnosticsRequestId = useRef(0);
   const siteRequestId = useRef(0);
+  const learningRevision = useRef(0);
+  const foregroundLearningRequests = useRef(0);
   const speechVoices = useSpeechVoices();
 
   useEffect(() => {
@@ -194,13 +209,33 @@ export function OptionsApp(): JSX.Element {
 
   const dismissNotice = useCallback(() => setNotice(null), []);
 
-  // 网站操作单独刷新列表，避免覆盖另一个分区尚未保存的学习设置。
+  // 网站列表独立更新；只同步仍未编辑的学习表单。
   const refreshSites = useCallback(async () => {
     const requestId = ++siteRequestId.current;
+    const revision = learningRevision.current;
+    const settingsRead =
+      learningForm !== null && !hasUnsavedChanges && foregroundLearningRequests.current === 0
+        ? messageClient.getAppSettings().catch(() => null)
+        : null;
     try {
       const entries = await readSiteEntries();
       if (requestId !== siteRequestId.current) return false;
       setSites(entries);
+      if (settingsRead !== null) {
+        void settingsRead.then((nextSettings) => {
+          if (
+            nextSettings === null ||
+            revision !== learningRevision.current ||
+            requestId !== siteRequestId.current
+          ) {
+            return;
+          }
+          // 比较表单对象，防止读取期间新建的草稿被晚到的结果替换。
+          setLearningForm((current) =>
+            current === learningForm ? learningFormFrom(nextSettings) : current,
+          );
+        });
+      }
       return true;
     } catch (e) {
       if (requestId === siteRequestId.current) {
@@ -210,40 +245,52 @@ export function OptionsApp(): JSX.Element {
       }
       return false;
     }
-  }, [showNotice]);
+  }, [hasUnsavedChanges, learningForm, showNotice]);
 
   const load = useCallback(async () => {
     const requestId = ++siteRequestId.current;
+    const revision = ++learningRevision.current;
+    foregroundLearningRequests.current += 1;
     try {
       const [appSettings, sitesWithPermissions] = await Promise.all([
         messageClient.getAppSettings(),
         readSiteEntries(),
       ]);
-      const nextCooldownInput = appSettings.consecutiveSkipCooldowns.join(', ');
-      setSettings(appSettings);
-      setCooldownInput(nextCooldownInput);
-      setSavedSnapshot(settingsSnapshot(appSettings, nextCooldownInput));
       if (requestId === siteRequestId.current) setSites(sitesWithPermissions);
+      if (revision !== learningRevision.current) return false;
+      setLearningForm(learningFormFrom(appSettings));
       setError(null);
       return true;
     } catch (e) {
+      if (revision !== learningRevision.current) return false;
       const detail = e instanceof Error ? e.message : String(e);
       setError({
         message: `加载失败：${detail}`,
         databaseUnavailable: detail.includes('数据库打开失败') || detail.includes('数据库不可用'),
       });
       return false;
+    } finally {
+      foregroundLearningRequests.current -= 1;
     }
   }, []);
+
+  const saveLearningSettings = useCallback(
+    async (settings: AppSettings) => {
+      // 使早于显式保存开始的网站同步失效。
+      learningRevision.current += 1;
+      foregroundLearningRequests.current += 1;
+      try {
+        await handleSave(settings, load, showNotice);
+      } finally {
+        foregroundLearningRequests.current -= 1;
+      }
+    },
+    [load, showNotice],
+  );
 
   useEffect(() => {
     void load();
   }, [load]);
-
-  const hasUnsavedChanges =
-    settings !== null &&
-    savedSnapshot !== null &&
-    settingsSnapshot(settings, cooldownInput) !== savedSnapshot;
 
   useEffect(() => {
     if (!hasUnsavedChanges) return undefined;
@@ -478,7 +525,7 @@ export function OptionsApp(): JSX.Element {
     );
   }
 
-  if (settings === null) {
+  if (learningForm === null) {
     return (
       <IslandPage className="bingeup-options" label="刷刷升级设置">
         <h1 className="bingeup-title">
@@ -491,6 +538,15 @@ export function OptionsApp(): JSX.Element {
     );
   }
 
+  const { settings, cooldownInput } = learningForm;
+  const editSettings = (patch: Partial<AppSettings>) => {
+    setLearningForm((current) =>
+      current === null ? null : { ...current, settings: { ...current.settings, ...patch } },
+    );
+  };
+  const editCooldownInput = (value: string) => {
+    setLearningForm((current) => (current === null ? null : { ...current, cooldownInput: value }));
+  };
   const selectedDeck = BUILT_IN_DECKS.find((deck) => deck.id === settings.selectedDeckId);
   const voiceOptions = [...speechVoices]
     .sort((a, b) => compareSpeechVoices(a, b, settings.speechVoiceName))
@@ -541,7 +597,7 @@ export function OptionsApp(): JSX.Element {
               aria-label="当前词库"
               value={settings.selectedDeckId}
               options={BUILT_IN_DECKS.map((deck) => ({ key: deck.id, label: deck.name }))}
-              onChange={(selectedDeckId) => setSettings({ ...settings, selectedDeckId })}
+              onChange={(selectedDeckId) => editSettings({ selectedDeckId })}
             />
           </div>
           {selectedDeck && <p className="bingeup-deck-description">{selectedDeck.description}</p>}
@@ -558,7 +614,7 @@ export function OptionsApp(): JSX.Element {
               label: LEVEL_LABELS[level],
             }))}
             onChange={(selfRatedLevel) =>
-              setSettings({ ...settings, selfRatedLevel: selfRatedLevel as SelfRatedLevel })
+              editSettings({ selfRatedLevel: selfRatedLevel as SelfRatedLevel })
             }
           />
         </div>
@@ -572,7 +628,7 @@ export function OptionsApp(): JSX.Element {
           max={100}
           aria-label="每日新词上限"
           value={settings.dailyNewWordLimit}
-          onChange={(e) => setSettings({ ...settings, dailyNewWordLimit: Number(e.target.value) })}
+          onChange={(e) => editSettings({ dailyNewWordLimit: Number(e.target.value) })}
         />
       </Field>
 
@@ -580,7 +636,7 @@ export function OptionsApp(): JSX.Element {
         <Switch
           aria-label="拼写题（连续学习模式）"
           checked={settings.spellingEnabled}
-          onChange={(checked) => setSettings({ ...settings, spellingEnabled: checked })}
+          onChange={(checked) => editSettings({ spellingEnabled: checked })}
         />
       </Field>
 
@@ -591,9 +647,7 @@ export function OptionsApp(): JSX.Element {
           min={1}
           aria-label="默认冷却（分钟）"
           value={settings.defaultCooldownMinutes}
-          onChange={(e) =>
-            setSettings({ ...settings, defaultCooldownMinutes: Number(e.target.value) })
-          }
+          onChange={(e) => editSettings({ defaultCooldownMinutes: Number(e.target.value) })}
         />
       </Field>
 
@@ -603,7 +657,7 @@ export function OptionsApp(): JSX.Element {
           type="text"
           aria-label="连续跳过降频（分钟，逗号分隔）"
           value={cooldownInput}
-          onChange={(e) => setCooldownInput(e.target.value)}
+          onChange={(e) => editCooldownInput(e.target.value)}
         />
       </Field>
 
@@ -611,9 +665,7 @@ export function OptionsApp(): JSX.Element {
         <Switch
           aria-label="连续跳过自动降频"
           checked={settings.consecutiveSkipSlowdownEnabled}
-          onChange={(checked) =>
-            setSettings({ ...settings, consecutiveSkipSlowdownEnabled: checked })
-          }
+          onChange={(checked) => editSettings({ consecutiveSkipSlowdownEnabled: checked })}
         />
       </Field>
 
@@ -621,9 +673,7 @@ export function OptionsApp(): JSX.Element {
         <Switch
           aria-label="长视频定时学习"
           checked={settings.longVideoTimedLearningEnabled}
-          onChange={(checked) =>
-            setSettings({ ...settings, longVideoTimedLearningEnabled: checked })
-          }
+          onChange={(checked) => editSettings({ longVideoTimedLearningEnabled: checked })}
         />
       </Field>
 
@@ -635,9 +685,7 @@ export function OptionsApp(): JSX.Element {
           aria-label="长视频定时学习间隔（开启后，分钟）"
           disabled={!settings.longVideoTimedLearningEnabled}
           value={settings.longVideoIntervalMinutes}
-          onChange={(e) =>
-            setSettings({ ...settings, longVideoIntervalMinutes: Number(e.target.value) })
-          }
+          onChange={(e) => editSettings({ longVideoIntervalMinutes: Number(e.target.value) })}
         />
       </Field>
 
@@ -654,7 +702,7 @@ export function OptionsApp(): JSX.Element {
               aria-label="朗读音色"
               value={settings.speechVoiceName}
               options={voiceOptions}
-              onChange={(speechVoiceName) => setSettings({ ...settings, speechVoiceName })}
+              onChange={(speechVoiceName) => editSettings({ speechVoiceName })}
             />
           </div>
           <Button
@@ -696,7 +744,7 @@ export function OptionsApp(): JSX.Element {
                 showNotice('保存失败：连续跳过降频需要填写正数，并用逗号分隔');
                 return;
               }
-              void handleSave({ ...settings, consecutiveSkipCooldowns }, load, showNotice);
+              void saveLearningSettings({ ...settings, consecutiveSkipCooldowns });
             }}
           >
             保存设置
