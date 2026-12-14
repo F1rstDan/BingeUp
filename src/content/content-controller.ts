@@ -393,12 +393,13 @@ export class ContentController {
     }
 
     const firstPending = await this.deps.siteState.isFirstQuestionPending();
-    if (!firstPending) {
-      const cooldown = await this.deps.cooldownStore.get();
-      if (!isReady(cooldown, this.deps.clock.now())) {
-        this.triggerInProgress = false;
-        return;
-      }
+    // 首题只豁免普通冷却。非首题的冷却截止时间已包含全局暂停。
+    const blocked = firstPending
+      ? await this.deps.pauseState.isGloballyPaused()
+      : !isReady(await this.deps.cooldownStore.get(), this.deps.clock.now());
+    if (blocked) {
+      this.triggerInProgress = false;
+      return;
     }
 
     // 视频模式：先暂停视频，再获取学习项目。基础网页模式（video === null）：跳过暂停。
