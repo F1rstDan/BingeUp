@@ -27,7 +27,7 @@ import type {
   StorageMetaRecord,
   StorageStartupRecord,
 } from '@/types';
-import type { ImportResult } from '@/storage/data-transfer';
+import type { ExportPayload, ImportResult } from '@/storage/data-transfer';
 
 /**
  * 设置页（Issue #10；工单 #41 M3b 原版迁移）。四个分区（原版 Tabs）：
@@ -335,7 +335,7 @@ export function OptionsApp(): JSX.Element {
     (fileName: string, payload: unknown) => {
       setConfirm({
         title: '恢复本地数据',
-        message: `将使用“${fileName}”完整替换当前本地数据。此操作无法撤销，建议先导出当前数据。是否继续？`,
+        message: `将使用“${fileName}”完整替换当前本地数据。${formatBackupSummary(payload)}。此操作无法撤销，建议先导出当前数据。是否继续？`,
         okLabel: '恢复数据',
         onConfirm: () => void handleImportData(payload, load, setImportFeedback, setImporting),
       });
@@ -1407,6 +1407,22 @@ async function handleAddWebsite(
   }
 }
 
+/** 摘要只展示文件中的时间与数量，恢复时仍由后台完整校验备份。 */
+function formatBackupSummary(payload: unknown): string {
+  const { exportedAt, data } = (payload ?? {}) as Partial<ExportPayload>;
+  if (
+    typeof exportedAt !== 'number' ||
+    !Number.isFinite(new Date(exportedAt).getTime()) ||
+    !Array.isArray(data?.cards) ||
+    !Array.isArray(data.reviewLogs) ||
+    !Array.isArray(data.sessionLogs) ||
+    !Array.isArray(data.behaviorEvents)
+  ) {
+    return '无法读取备份摘要';
+  }
+  return `生成于 ${formatDiagnosticTime(exportedAt)}；卡 ${data.cards.length}、复习日志 ${data.reviewLogs.length}、会话 ${data.sessionLogs.length}、行为事件 ${data.behaviorEvents.length}`;
+}
+
 async function handleExport(
   onNotice: (msg: string | null) => void,
   snapshot?: 'current' | 'previous',
@@ -1426,7 +1442,7 @@ async function handleExport(
     URL.revokeObjectURL(url);
     onNotice(
       snapshot
-        ? `自动快照已导出：生成于 ${capturedAt.toLocaleString('zh-CN', { hour12: false })}；卡 ${payload.data.cards.length}、复习日志 ${payload.data.reviewLogs.length}、会话 ${payload.data.sessionLogs.length}、行为事件 ${payload.data.behaviorEvents.length}。快照可能精简了明细；导入会替换当前数据，请先核对数量。`
+        ? `自动快照已导出：${formatBackupSummary(payload)}。快照可能精简了明细；导入会替换当前数据，请先核对数量。`
         : '数据已导出',
     );
   } catch (e) {

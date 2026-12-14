@@ -1271,6 +1271,68 @@ describe('OptionsApp — Issue #10', () => {
     });
   });
 
+  it('替换前只显示所选备份的日期与汇总，取消后改选空备份不会沿用旧摘要', async () => {
+    await renderOptionsAndOpenTab('数据管理');
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const exportedAt = Date.UTC(2026, 9, 1, 12);
+    const backup = {
+      version: 1,
+      exportedAt,
+      authoritativeState: { appSettings: SAMPLE_SETTINGS, sites: {}, onboardingCompleted: true },
+      data: {
+        cards: [{ id: 'private-card' }],
+        reviewLogs: [{}, {}],
+        sessionLogs: [{}],
+        behaviorEvents: [{}, {}, {}],
+        words: [],
+        decks: [],
+      },
+    };
+    const select = (payload: unknown) =>
+      fireEvent.change(input, {
+        target: { files: [new File([JSON.stringify(payload)], 'backup.json')] },
+      });
+    select(backup);
+    const first = await screen.findByRole('dialog');
+    expect(first).toHaveTextContent(
+      new Date(exportedAt).toLocaleString('zh-CN', { hour12: false }),
+    );
+    expect(first).toHaveTextContent('卡 1、复习日志 2、会话 1、行为事件 3');
+    expect(first).not.toHaveTextContent('private-card');
+    expect(first).toHaveTextContent('完整替换当前本地数据');
+    fireEvent.click(within(first).getByRole('button', { name: '取消' }));
+    expect(mocks.importData).not.toHaveBeenCalled();
+
+    const empty = {
+      ...backup,
+      data: { ...backup.data, cards: [], reviewLogs: [], sessionLogs: [], behaviorEvents: [] },
+    };
+    mocks.importData.mockResolvedValue({ ok: true, errors: [], warnings: [] });
+    select(empty);
+    const second = await screen.findByRole('dialog');
+    expect(second).toHaveTextContent('卡 0、复习日志 0、会话 0、行为事件 0');
+    expect(mocks.importData).not.toHaveBeenCalled();
+    fireEvent.click(within(second).getByRole('button', { name: '恢复数据' }));
+    expect(await screen.findByText('数据导入成功')).toBeInTheDocument();
+    expect(mocks.importData).toHaveBeenCalledTimes(1);
+    expect(mocks.importData).toHaveBeenCalledWith(empty);
+  });
+
+  it.each([null, { exportedAt: 1e30, data: {} }, { exportedAt: 0, data: { cards: 'not-array' } }])(
+    '缺少有效日期或记录数组时不伪造备份摘要：%j',
+    async (payload) => {
+      await renderOptionsAndOpenTab('数据管理');
+      const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+      fireEvent.change(input, {
+        target: { files: [new File([JSON.stringify(payload)], 'backup.json')] },
+      });
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent('无法读取备份摘要');
+      expect(dialog).not.toHaveTextContent(/Invalid Date|卡 0/);
+      expect(mocks.importData).not.toHaveBeenCalled();
+    },
+  );
+
   it('导入数据先校验再写入：非法 payload 显示错误不调用 reload（AC4）', async () => {
     const importResult: ImportResult = {
       ok: false,
