@@ -97,8 +97,21 @@ export class TimedLearningAdapter implements VideoSiteAdapter {
     let currentIdentity: string | null = null;
     let lastTriggerAt = clock.now();
     let checkInProgress = false;
+    let observedVideo: HTMLVideoElement | null = null;
+
+    // 暂停和恢复可能都发生在两次轮询之间，须从主视频再次播放时计时。
+    const onPlay = () => {
+      lastTriggerAt = clock.now();
+    };
+    const observePlayback = (video: HTMLVideoElement | null) => {
+      if (observedVideo === video) return;
+      observedVideo?.removeEventListener('play', onPlay);
+      observedVideo = video;
+      observedVideo?.addEventListener('play', onPlay);
+    };
 
     const stopDelegate = this.delegate.observePageChanges((event) => {
+      observePlayback(event.video);
       currentIdentity = event.identity;
       lastTriggerAt = clock.now();
       onVideoChanged(event);
@@ -112,20 +125,23 @@ export class TimedLearningAdapter implements VideoSiteAdapter {
     });
 
     const check = async () => {
-      if (stopped || checkInProgress) return;
+      if (stopped || checkInProgress || visibility.isHidden()) return;
       checkInProgress = true;
       try {
         const settings = await this.deps.settings.get();
+        if (stopped || visibility.isHidden()) return;
         const now = clock.now();
         if (!settings.longVideoTimedLearningEnabled) {
+          observePlayback(null);
           lastTriggerAt = now;
           return;
         }
-        // 页面不可见时不产生候选触发点（AC4：页面可见检查）。
-        if (visibility.isHidden()) return;
         const video = this.delegate.findPrimaryVideo();
-        if (!video || this.delegate.isAdvertisement(video) || this.delegate.isPreview(video))
+        if (!video || this.delegate.isAdvertisement(video) || this.delegate.isPreview(video)) {
+          observePlayback(null);
           return;
+        }
+        observePlayback(video);
         if (video.paused || video.ended) {
           lastTriggerAt = now;
           return;
@@ -156,17 +172,20 @@ export class TimedLearningAdapter implements VideoSiteAdapter {
       void check().catch((error: unknown) => {
         if (error instanceof Error && error.message === 'Extension context invalidated.') {
           // 扩展上下文已失效（如扩展更新/重载），停止定时器避免无限报错
-          timers.clearInterval(timerId);
+          stop();
           return;
         }
         console.error('[BingeUp] 检查长视频定时学习失败', error);
       });
     }, this.deps.pollMilliseconds ?? 1_000);
-    return () => {
+    const stop = () => {
+      if (stopped) return;
       stopped = true;
+      observePlayback(null);
       timers.clearInterval(timerId);
       stopVisibility();
       stopDelegate();
     };
+    return stop;
   }
 }

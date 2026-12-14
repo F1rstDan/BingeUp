@@ -43,6 +43,7 @@ function makeHarness(overrides: DelegateOverrides = {}) {
 
   const defaultIdentity = overrides.identity ?? 'video-1';
   let currentDelegateIdentity = defaultIdentity;
+  let primaryVideo = video;
   const delegate: VideoSiteAdapter = {
     id: 'fake-video',
     matches: () => true,
@@ -50,7 +51,7 @@ function makeHarness(overrides: DelegateOverrides = {}) {
       baseHandler = handler;
       return () => undefined;
     },
-    findPrimaryVideo: () => (overrides.hasVideo === false ? null : video),
+    findPrimaryVideo: () => (overrides.hasVideo === false ? null : primaryVideo),
     getVideoIdentity: () => currentDelegateIdentity,
     getOverlayTarget: () => video,
     getOverlayMode: () => 'video-region',
@@ -69,8 +70,9 @@ function makeHarness(overrides: DelegateOverrides = {}) {
       };
     },
   };
+  const getSettings = vi.fn(async () => settings);
   const adapter = new TimedLearningAdapter(delegate, {
-    settings: { get: async () => settings },
+    settings: { get: getSettings },
     clock: { now: () => now },
     timers: {
       setInterval(handler) {
@@ -84,8 +86,12 @@ function makeHarness(overrides: DelegateOverrides = {}) {
   return {
     adapter,
     clearInterval,
+    getSettings,
     video,
     visibilityHandlers,
+    replaceVideo(next: HTMLVideoElement) {
+      primaryVideo = next;
+    },
     emitBase(customIdentity?: string) {
       const id = customIdentity ?? defaultIdentity;
       currentDelegateIdentity = id;
@@ -367,6 +373,30 @@ describe('TimedLearningAdapter — 长视频定时学习（Issue #24）', () => 
       expect(events).toHaveLength(1);
     });
 
+    it('两次检查之间暂停再播放，从实际恢复时刻重新计时', async () => {
+      const harness = makeHarness();
+      const events: VideoChangeEvent[] = [];
+      const stop = harness.adapter.observePageChanges((event) => events.push(event));
+      harness.emitBase();
+      harness.enable(10);
+      harness.advance(10 * 60_000 - 15_000);
+      await harness.tick();
+
+      harness.setPaused(true);
+      harness.video.dispatchEvent(new Event('pause'));
+      harness.advance(10_000);
+      harness.setPaused(false);
+      harness.video.dispatchEvent(new Event('play'));
+      harness.advance(5_000);
+      await harness.tick();
+      expect(events).toHaveLength(1);
+
+      harness.advance(10 * 60_000 - 5_000);
+      await harness.tick();
+      expect(events).toHaveLength(2);
+      stop();
+    });
+
     it('暂停后恢复播放需要重新等待完整间隔', async () => {
       const harness = makeHarness({ paused: true });
       const events: VideoChangeEvent[] = [];
@@ -526,6 +556,50 @@ describe('TimedLearningAdapter — 长视频定时学习（Issue #24）', () => 
       harness.advance(10 * 60_000);
       await harness.tick();
       expect(events).toHaveLength(1);
+    });
+
+    it('同一视频更换播放器后，旧播放器再次播放不影响主视频计时', async () => {
+      const harness = makeHarness();
+      const events: VideoChangeEvent[] = [];
+      const stop = harness.adapter.observePageChanges((event) => events.push(event));
+      harness.emitBase();
+      harness.enable(10);
+      harness.advance(9 * 60_000);
+      const replacement = makeHarness().video;
+      harness.replaceVideo(replacement);
+      await harness.tick();
+      harness.video.dispatchEvent(new Event('play'));
+      harness.advance(60_000);
+      await harness.tick();
+
+      expect(events).toHaveLength(2);
+      expect(events[1]?.video).toBe(replacement);
+      stop();
+    });
+
+    it('设置尚未返回时取消监听，不再发送定时事件', async () => {
+      const harness = makeHarness();
+      const events: VideoChangeEvent[] = [];
+      const stop = harness.adapter.observePageChanges((event) => events.push(event));
+      harness.emitBase();
+      harness.enable(10);
+      harness.advance(10 * 60_000);
+      const pending = harness.tick();
+      stop();
+      await pending;
+      expect(events).toHaveLength(1);
+    });
+
+    it('隐藏时不读取设置，恢复可见后再读', async () => {
+      const harness = makeHarness();
+      const stop = harness.adapter.observePageChanges(() => undefined);
+      harness.setHidden(true);
+      await harness.tick();
+      expect(harness.getSettings).not.toHaveBeenCalled();
+      harness.setHidden(false);
+      await harness.tick();
+      expect(harness.getSettings).toHaveBeenCalledTimes(1);
+      stop();
     });
 
     it('停止后可见性监听被移除', () => {
